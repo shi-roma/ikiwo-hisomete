@@ -1,0 +1,2854 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<meta name="description" content="クローゼットに隠れ、ボタン長押しで息を止めて深夜1時から朝6時までやり過ごす、ワンボタン・ホラーゲーム。" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="息をひそめて — ワンボタン・ホラー" />
+<meta property="og:description" content="気配が近い間は、息を止めろ。ボタン長押しだけで遊べるブラウザホラー。" />
+<meta name="twitter:card" content="summary" />
+<title>息をひそめて — ドット絵ワンボタン・ホラー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #07080c;
+    color: #d8d5cc;
+    font-family: "DotGothic16", "Hiragino Kaku Gothic ProN", sans-serif;
+    overflow: hidden;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .wrap {
+    height: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 16px 16px;
+    gap: 10px;
+  }
+
+  /* ---------- HUD ---------- */
+  .hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+  }
+  .clock { font-size: 15px; letter-spacing: .12em; color: #a9a498; white-space: nowrap; }
+  .clock b { color: #e8e4d8; font-size: 21px; font-weight: 400; }
+  .clock .who { color: #d8a294; }
+  .mute {
+    min-width: 44px; min-height: 40px; flex: none;
+    background: #10131c;
+    border: 2px solid #3a4152;
+    border-radius: 0;
+    box-shadow: 3px 3px 0 #000;
+    color: #a9a498;
+    font: inherit; font-size: 14px;
+    cursor: pointer;
+    padding: 6px 14px;
+  }
+  .mute:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+
+  /* ---------- Scene: one low-res pixel canvas, scaled up chunky ---------- */
+  .scene {
+    position: relative;
+    flex: 1;
+    min-height: 280px;
+    border: 3px solid #262c38;
+    background: #0a0d10;
+    box-shadow: 6px 6px 0 rgba(0,0,0,.55);
+    overflow: hidden;
+  }
+  #game {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .scene.shake { animation: shake .4s steps(6) both; }
+  @keyframes shake {
+    0%,100% { transform: translate(0,0); }
+    20% { transform: translate(-7px,3px); }
+    40% { transform: translate(6px,-4px); }
+    60% { transform: translate(-5px,-3px); }
+    80% { transform: translate(4px,3px); }
+  }
+  .caption {
+    position: absolute;
+    left: 50%; bottom: 12px;
+    transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 24px);
+    text-align: center;
+    font-size: 16px;
+    letter-spacing: .08em;
+    color: #e3ddca;
+    background: rgba(4,5,8,.62);
+    padding: 3px 12px 4px;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .caption:empty { display: none; }
+  .caption.warn { color: #f0b9a4; }
+
+  /* ---------- Meters: segmented blocks ---------- */
+  .meters { display: grid; gap: 8px; }
+  .meter { display: flex; align-items: center; gap: 10px; font-size: 14px; letter-spacing: .18em; color: #8f8b7f; }
+  .meter .label { width: 68px; flex: none; }
+  .bar {
+    flex: 1; height: 14px;
+    background: #12151f;
+    border: 2px solid #2c3342;
+    overflow: hidden;
+  }
+  .bar i {
+    display: block; height: 100%; width: 100%;
+    transition: width .09s steps(6);
+  }
+  #airFill {
+    background: repeating-linear-gradient(90deg, #8fb8c8 0 9px, #5d7d8c 9px 11px);
+  }
+  #airFill.low {
+    background: repeating-linear-gradient(90deg, #d47a5d 0 9px, #8c3b2e 9px 11px);
+  }
+  #dangerFill {
+    width: 0%;
+    background: repeating-linear-gradient(90deg, #c23b2e 0 9px, #6e1f1f 9px 11px);
+  }
+
+  /* ---------- The one button ---------- */
+  .hold {
+    position: relative;
+    width: 100%;
+    min-height: 92px;
+    border-radius: 0;
+    border: 3px solid #3a4152;
+    background: #141926;
+    color: #e8e4d8;
+    font: inherit;
+    cursor: pointer;
+    touch-action: none;
+    box-shadow: 0 7px 0 #000, inset 0 0 0 2px #0a0d14;
+    padding: 13px 18px;
+  }
+  .hold .main { display: block; font-size: 24px; letter-spacing: .34em; text-indent: .34em; }
+  .hold .sub { display: block; margin-top: 7px; font-size: 14px; letter-spacing: .06em; color: #97927f; min-height: 19px; }
+  .hold .sub.alert { color: #f0a08e; }
+  .hold.held {
+    transform: translateY(5px);
+    background: #1c1014;
+    border-color: #8c3527;
+    box-shadow: 0 2px 0 #000, inset 0 0 0 2px #0a0508;
+  }
+  .hold.held .main { color: #e8b3a4; }
+  .hold:disabled { opacity: .55; cursor: default; }
+
+  /* ---------- Overlays (title / result) ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(3,4,7,.68);
+    padding: 16px;
+  }
+  .overlay[hidden] { display: none; }
+  .panel {
+    width: 100%; max-width: 478px;
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    padding: 24px 22px 20px;
+    border: 3px solid #3a4152;
+    background: rgba(13,16,24,.96);
+    box-shadow: 8px 8px 0 rgba(0,0,0,.6), inset 0 0 0 2px #07090f;
+  }
+  .panel h1 {
+    margin: 0 0 4px;
+    font-size: 38px; font-weight: 400;
+    letter-spacing: .3em; text-indent: .3em;
+    color: #ece8db;
+    text-shadow: 3px 3px 0 #5c1a14;
+  }
+  .panel .en {
+    font-size: 13px; letter-spacing: .4em; text-indent: .4em;
+    color: #7d7969; margin-bottom: 14px;
+  }
+  .panel p { margin: 0 0 12px; font-size: 15.5px; line-height: 1.8; color: #bdb8a8; }
+  .rules { text-align: left; margin: 0 auto 12px; max-width: 380px; padding: 0; list-style: none; }
+  .rules li {
+    font-size: 14.5px; line-height: 1.6; color: #c9c4b4;
+    padding: 5px 0 5px 22px; position: relative;
+    border-bottom: 2px dotted #232936;
+  }
+  .rules li:last-child { border-bottom: none; }
+  .rules li::before { content: "▶"; position: absolute; left: 0; color: #c23b2e; font-size: 11px; top: 8px; }
+  .rules b { color: #ece8db; font-weight: 400; }
+  .rosterTitle {
+    font-size: 14px; letter-spacing: .26em; text-indent: .26em;
+    color: #c8a284; margin: 4px 0 8px;
+  }
+  .roster {
+    text-align: left; margin: 0 auto 14px; max-width: 410px; width: 100%;
+    padding: 0 4px 0 0; list-style: none;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px;
+    overflow-y: auto; min-height: 0; flex: 0 1 auto;
+    scrollbar-width: thin; scrollbar-color: #33383a transparent;
+  }
+  .roster li {
+    display: flex; gap: 8px; align-items: center;
+    font-size: 12.5px; line-height: 1.45; color: #9d9887; padding: 3px 0;
+  }
+  .roster canvas {
+    width: 30px; height: 47px; flex: none;
+    image-rendering: pixelated;
+    background: #0b0e16;
+    border: 2px solid #232936;
+  }
+  .roster .nm { display: block; color: #e0d2ba; letter-spacing: .04em; font-size: 13.5px; }
+  .roster li.boss { grid-column: 1 / -1; border-top: 2px dotted #3a2a24; margin-top: 4px; padding-top: 7px; }
+  .roster li.boss .nm { color: #f0a08e; }
+  .roster li.seen .nm::after { content: "　遭遇済"; color: #7d7969; font-size: 11px; }
+  .start {
+    width: 100%; min-height: 58px; flex: none;
+    border-radius: 0;
+    border: 3px solid #8c5a44;
+    background: #2c1a14;
+    box-shadow: 0 6px 0 #000;
+    color: #f0e6da;
+    font: inherit; font-size: 19px; letter-spacing: .34em; text-indent: .34em;
+    cursor: pointer;
+  }
+  .start:active { transform: translateY(4px); box-shadow: 0 2px 0 #000; }
+  .note { margin-top: 12px; font-size: 12.5px; color: #6f6b5e; letter-spacing: .06em; line-height: 1.7; }
+  .grade {
+    font-size: 68px; line-height: 1; margin: 8px 0 2px; color: #e8d9b0;
+    text-shadow: 4px 4px 0 #5c4a14;
+  }
+  .stats { font-size: 14.5px; color: #a49e8d; letter-spacing: .06em; margin-bottom: 18px; line-height: 2; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scene.shake { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud">
+    <div class="clock">深夜 <b id="clock">1:00</b>　<span class="who" id="whoLabel"></span></div>
+    <button class="mute" id="muteBtn" type="button" aria-label="音のオン・オフ">音 ON</button>
+  </div>
+
+  <div class="scene" id="scene" aria-label="クローゼットの隙間から見える部屋">
+    <canvas id="game" aria-hidden="true"></canvas>
+    <div class="caption" id="caption"></div>
+  </div>
+
+  <div class="meters">
+    <div class="meter"><span class="label">息</span><div class="bar"><i id="airFill"></i></div></div>
+    <div class="meter"><span class="label">気づかれ</span><div class="bar"><i id="dangerFill"></i></div></div>
+  </div>
+
+  <button class="hold" id="holdBtn" type="button" aria-label="押している間、息を止める">
+    <span class="main" id="holdMain">息を止める</span>
+    <span class="sub" id="holdSub">押している間だけ息を止める ／ 離すと呼吸する</span>
+  </button>
+</div>
+
+<!-- Title -->
+<div class="overlay" id="titleOverlay">
+  <div class="panel">
+    <h1>息をひそめて</h1>
+    <div class="en">HOLD YOUR BREATH</div>
+    <p>クローゼットの中に隠れている。<br>毎時間、違う何かが部屋に来る。</p>
+    <ul class="rules">
+      <li>ボタンを<b>押している間、息を止める</b>。離すと呼吸する。</li>
+      <li>近いときに呼吸すると<b>気づかれる</b>。息は長く続かない。</li>
+      <li>扉を<b>叩く・引っ掻く・覗く</b>やつもいる。音の合間が危ない。</li>
+      <li>1〜4時は<b>全14種からランダム</b>。5時はラスボス。</li>
+      <li><b>夜明け（朝6時）</b>まで、やり過ごせ。</li>
+    </ul>
+    <div class="rosterTitle" id="rosterTitle">今夜、来るかもしれないもの</div>
+    <ul class="roster" id="roster"></ul>
+    <button class="start" id="startBtn" type="button">隠れる</button>
+    <div class="note">音あり推奨（イヤホンだとより怖い）<br>PCはスペースキー長押しでも遊べます</div>
+  </div>
+</div>
+
+<!-- Result -->
+<div class="overlay" id="resultOverlay" hidden>
+  <div class="panel">
+    <h1 id="resultTitle">見つかった</h1>
+    <div class="en" id="resultEn">IT FOUND YOU</div>
+    <div class="grade" id="grade" hidden>S</div>
+    <p id="resultText"></p>
+    <div class="stats" id="resultStats"></div>
+    <button class="start" id="retryBtn" type="button">もう一度隠れる</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var scene = $("scene"), caption = $("caption"),
+      clockEl = $("clock"), whoLabel = $("whoLabel"),
+      airFill = $("airFill"), dangerFill = $("dangerFill"),
+      holdBtn = $("holdBtn"), holdMain = $("holdMain"), holdSub = $("holdSub"),
+      titleOverlay = $("titleOverlay"), resultOverlay = $("resultOverlay"),
+      muteBtn = $("muteBtn"), gameCanvas = $("game");
+  var gameCtx = gameCanvas.getContext("2d");
+  var reduceMotion = window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------------- Audio (all synthesized, no files) ---------------- */
+  var AC = null, master = null, breathGain = null, noiseBuf = null, muted = false;
+  function initAudio() {
+    if (AC) { if (AC.state === "suspended") AC.resume(); return; }
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = muted ? 0 : 0.9;
+      master.connect(AC.destination);
+      var len = AC.sampleRate * 2;
+      noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      var src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+      var filt = AC.createBiquadFilter(); filt.type = "bandpass";
+      filt.frequency.value = 520; filt.Q.value = 0.7;
+      breathGain = AC.createGain(); breathGain.gain.value = 0;
+      src.connect(filt); filt.connect(breathGain); breathGain.connect(master);
+      src.start();
+    } catch (e) { AC = null; }
+  }
+  function tone(freq, dur, type, vol, slideTo, delay) {
+    if (!AC) return;
+    var t0 = AC.currentTime + (delay || 0);
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function noiseBurst(dur, type, freq, vol, sweepTo, delay, q) {
+    if (!AC) return;
+    var t0 = AC.currentTime + (delay || 0);
+    var src = AC.createBufferSource(); src.buffer = noiseBuf;
+    src.playbackRate.value = 0.7 + Math.random() * 0.6;
+    var f = AC.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0);
+    f.Q.value = q || 1.1;
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
+    var g = AC.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.05, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t0); src.stop(t0 + dur + 0.05);
+  }
+  function thud(vol) { tone(62, 0.3, "sine", vol, 36); }
+  function heartbeat(intensity) {
+    thud(0.13 + intensity * 0.32);
+    setTimeout(function () { thud(0.09 + intensity * 0.22); }, 165);
+  }
+  function creak() { tone(130 + Math.random() * 70, 0.75, "sawtooth", 0.016, 82); }
+  function whisper() {
+    var n = 2 + Math.floor(Math.random() * 3);
+    for (var i = 0; i < n; i++) {
+      noiseBurst(0.16 + Math.random() * 0.14, "bandpass",
+        900 + Math.random() * 900, 0.028, 600 + Math.random() * 500, i * 0.17, 4);
+    }
+  }
+  function scrape() { noiseBurst(0.55, "bandpass", 3400, 0.022, 1700, 0, 7); }
+  function growl() {
+    tone(56, 0.9, "sawtooth", 0.05, 40);
+    noiseBurst(0.9, "lowpass", 260, 0.06, 150, 0, 0.8);
+  }
+  function sniffSound() {
+    noiseBurst(0.13, "bandpass", 760, 0.1, 480, 0, 1.6);
+    noiseBurst(0.13, "bandpass", 820, 0.09, 520, 0.2, 1.6);
+    noiseBurst(0.16, "bandpass", 700, 0.07, 430, 0.4, 1.6);
+  }
+  function giggle(pitch) {
+    var base = (1150 + Math.random() * 150) * (pitch || 1);
+    tone(base, 0.14, "sine", 0.032, base * 1.18);
+    tone(base * 1.26, 0.14, "sine", 0.03, base * 1.05, 0.13);
+    tone(base * 1.12, 0.2, "sine", 0.028, base * 0.9, 0.26);
+  }
+  function musicBox() {
+    [1568, 1319, 1175, 1319].forEach(function (f, i) {
+      tone(f, 0.7, "sine", 0.02, null, i * 0.34);
+    });
+  }
+  function gaspSound() { noiseBurst(0.38, "bandpass", 620, 0.17, 980, 0, 1.2); }
+
+  /* --- door violence: knock / scratch / slam / pry --- */
+  function knockSound(intensity, style) {
+    // wooden door: low body thump + hollow knock + click
+    var v = 0.25 + intensity * 0.55;
+    var base = style === "cane" ? 320 : style === "hard" ? 150 : 205;
+    tone(base, 0.16, "sine", v, base * 0.55);
+    tone(base * 2.7, 0.07, "triangle", v * 0.35, base * 1.8);
+    noiseBurst(0.06, "lowpass", style === "cane" ? 2600 : 1100, v * 0.5, 500, 0, 0.9);
+    noiseBurst(0.28, "bandpass", 420, v * 0.16, 240, 0.01, 3); // door resonance
+    if (style === "double") setTimeout(function () { knockSound(intensity * 0.7, "wood"); }, 95);
+  }
+  function scratchSound() {
+    noiseBurst(0.65, "bandpass", 3100, 0.05, 950, 0, 6);
+    noiseBurst(0.5, "bandpass", 2300, 0.035, 800, 0.08, 7);
+    tone(1900, 0.4, "sawtooth", 0.006, 900);
+  }
+  function slamSound() {
+    tone(54, 0.7, "sine", 0.65, 30);
+    knockSound(1, "hard");
+    noiseBurst(0.35, "lowpass", 700, 0.3, 180, 0, 0.8);
+    noiseBurst(0.18, "highpass", 2000, 0.05, 900, 0.02, 0.8);
+  }
+  function rattleSound() {
+    for (var i = 0; i < 4; i++) {
+      noiseBurst(0.04, "highpass", 2800, 0.045, 1800, i * 0.09, 2);
+      tone(2100 + Math.random() * 500, 0.05, "square", 0.012, 1500, i * 0.09);
+    }
+    creak();
+  }
+  function scissorsSound() {
+    noiseBurst(0.05, "highpass", 4200, 0.06, 2600, 0, 3);
+    tone(3400, 0.09, "triangle", 0.025, 2300, 0.02);
+    noiseBurst(0.05, "highpass", 3800, 0.05, 2400, 0.16, 3);
+    tone(3100, 0.08, "triangle", 0.02, 2100, 0.18);
+  }
+  function dripSound() {
+    tone(880 + Math.random() * 240, 0.14, "sine", 0.035, 420);
+    noiseBurst(0.08, "bandpass", 1400, 0.015, 700, 0.02, 2);
+  }
+  function gurgleSound() {
+    tone(180, 0.7, "sawtooth", 0.02, 110);
+    noiseBurst(0.7, "bandpass", 380, 0.045, 240, 0, 2.5);
+    noiseBurst(0.3, "bandpass", 640, 0.03, 380, 0.25, 3);
+  }
+  function wetBreath() {
+    noiseBurst(0.85, "bandpass", 460, 0.055, 300, 0, 1.4);
+    noiseBurst(0.5, "bandpass", 720, 0.03, 460, 0.5, 2);
+  }
+  function droneSound() {
+    tone(46, 1.6, "sine", 0.09, 43);
+    tone(92, 1.6, "triangle", 0.025, 87);
+  }
+  function squelchSound() {
+    noiseBurst(0.22, "lowpass", 900, 0.06, 260, 0, 1.2);
+    tone(240, 0.18, "sine", 0.03, 130);
+  }
+  function sting(e) {
+    if (!AC) return;
+    var base = e.sting || 1100;
+    [base, base * 1.06, base * 1.5].forEach(function (f) {
+      tone(f, 0.95, "sawtooth", 0.1, f * 0.93);
+    });
+    tone(66, 1.15, "sine", 0.52, 32);
+    noiseBurst(0.7, "highpass", 2400, 0.06, 900, 0, 0.8);
+    slamSound();
+    if (e.voice === "growl") growl();
+    if (e.voice === "giggle" || e.voice === "giggleLow") giggle(e.voice === "giggleLow" ? 0.62 : 1);
+    if (e.voice === "scissors") scissorsSound();
+    if (breathGain) breathGain.gain.value = 0;
+  }
+  function dawnChord() {
+    [523, 659, 784].forEach(function (f, i) {
+      setTimeout(function () { tone(f, 1.6, "sine", 0.07); }, i * 220);
+    });
+  }
+  function stepSound(e, proximity) {
+    var v = 0.05 + proximity * 0.2;
+    switch (e.gait) {
+      case "lurch": thud(v * 1.25); break;
+      case "crawl": thud(v * 0.8); setTimeout(function () { thud(v * 0.65); }, 130); break;
+      case "steps": tone(880, 0.07, "triangle", 0.035 + proximity * 0.05); break;
+      case "shuffle": noiseBurst(0.22, "lowpass", 620, v * 0.5, 260); thud(v * 0.6); break;
+      case "cane": knockSound(0.25 + proximity * 0.4, "cane"); thud(v * 0.5); break;
+      case "float": dripSound(); break;
+      case "ceiling": noiseBurst(0.09, "bandpass", 1500, v * 0.3, 800); break;
+      case "shadow": case "eye": case "face": break;
+      default:
+        thud(v * 0.7); noiseBurst(0.14, "lowpass", 500, v * 0.35, 240);
+        if (e.twin) setTimeout(function () { thud(v * 0.55); }, 110);
+    }
+  }
+  function voiceSound(e) {
+    switch (e.voice) {
+      case "whisper": whisper(); break;
+      case "scrape": scrape(); break;
+      case "growl": growl(); break;
+      case "giggle": giggle(1); break;
+      case "giggleLow": giggle(0.62); break;
+      case "scissors": scissorsSound(); break;
+      case "gurgle": gurgleSound(); break;
+      case "drone": droneSound(); break;
+      case "wet": wetBreath(); break;
+      case "cane": knockSound(0.4, "cane"); break;
+      case "mummy": noiseBurst(0.5, "bandpass", 520, 0.035, 320, 0, 2); break;
+    }
+  }
+  muteBtn.addEventListener("click", function () {
+    muted = !muted;
+    muteBtn.textContent = muted ? "音 OFF" : "音 ON";
+    if (master) master.gain.value = muted ? 0 : 0.9;
+  });
+
+
+
+  function E(o) { return o; }
+  var POOL = [
+    E({ id: "onna", name: "白髪の女", gait: "walk", voice: "whisper",
+      trait: "聞き耳を立て、扉を叩き、去ったふりで戻る",
+      threshold: 0.50, rate: 1.0, drain: 1.0, tilt: -1, sting: 1244,
+      calm: "髪を引きずる音がする。", approach: "濡れた足音が、近づいてくる。",
+      listen: "止まった。聞いている。息を止めろ。", fake: "去っていく……？",
+      back: "戻ってきた。", knock: "扉を、叩いている。",
+      leave: "遠ざかっていく。",
+      caught: "扉が開いた。白い髪が、顔にかかった。",
+      phases: [
+        { t: "calm", d: 2.8 }, { t: "approach", d: 2.7 }, { t: "listen", d: 2.4 },
+        { t: "knock", d: 2.7 }, { t: "fake", d: 1.2 }, { t: "listen", d: 2.2 },
+        { t: "leave", d: 2.4 }
+      ] }),
+    E({ id: "killer", name: "仮面の殺人鬼", gait: "lurch", voice: "scrape",
+      trait: "部屋を徘徊し、取っ手を回して開けようとする",
+      threshold: 0.42, rate: 1.12, drain: 1.0, tilt: 0.5, sting: 988,
+      calm: "金属を引きずる音がする。", approach: "重い足音。止まっては、近づく。",
+      listen: "仮面が、こちらを向いている。", fake: "去っていく……？",
+      back: "戻ってきた。", patrol: "行ったり来たりしている。遠ざかった隙に吸え。",
+      pry: "取っ手が、回っている。",
+      leave: "足音が、遠ざかっていく。",
+      caught: "扉が開いた。仮面が、目の前にあった。",
+      phases: [
+        { t: "calm", d: 2.8 }, { t: "burst", d: 2.3 }, { t: "listen", d: 1.4 },
+        { t: "patrol", d: 5.2 }, { t: "pry", d: 2.4 }, { t: "leave", d: 2.0 }
+      ] }),
+    E({ id: "beast", name: "四つん這いの獣", gait: "crawl", voice: "growl",
+      trait: "匂いを嗅ぎ、爪で扉を引っ掻く",
+      threshold: 0.50, rate: 1.0, drain: 1.0, tilt: 0, sting: 740,
+      calm: "爪が床を掻く音がする。", approach: "四つん這いで、這い寄ってくる。",
+      listen: "鼻先が、扉に触れている。", fake: "去っていく……？",
+      back: "戻ってきた。", sniff: "匂いを嗅いでいる。嗅ぐ瞬間に息を止めろ。",
+      scratch: "爪が、扉を引っ掻いている。",
+      leave: "這う音が、遠ざかっていく。",
+      caught: "扉が吹き飛んだ。牙が、目の前にあった。",
+      phases: [
+        { t: "calm", d: 2.8 }, { t: "approach", d: 2.3 }, { t: "sniff", d: 4.6 },
+        { t: "scratch", d: 2.1 }, { t: "listen", d: 1.6 }, { t: "leave", d: 2.2 }
+      ] }),
+    E({ id: "doll", name: "笑い人形", gait: "steps", voice: "giggle",
+      trait: "笑い声とともに一歩ずつ。消えて、現れる",
+      threshold: 0.48, rate: 1.05, drain: 1.0, tilt: 1, sting: 1568,
+      calm: "オルゴールの音が、途切れた。", approach: "笑い声。一歩、また一歩。",
+      listen: "首を傾げて、聞いている。", fake: "去っていく……？",
+      back: "いつの間にか、戻ってきている。", vanish: "消えた……？",
+      leave: "笑い声が、遠ざかっていく。",
+      caught: "扉が開いた。人形が、笑っていた。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "steps", d: 3.2 }, { t: "listen", d: 2.2 },
+        { t: "vanish", d: 1.3 }, { t: "listen", d: 2.6 }, { t: "leave", d: 1.8 }
+      ] }),
+    E({ id: "houtai", name: "包帯男", gait: "shuffle", voice: "mummy",
+      trait: "何度も、何度も扉を叩き続ける",
+      threshold: 0.46, rate: 1.05, drain: 1.0, tilt: 0.8, sting: 880,
+      calm: "引きずるような足音がする。", approach: "包帯を引きずって、近づいてくる。",
+      listen: "赤い目が、隙間を覗いている。", fake: "去っていく……？",
+      back: "戻ってきた。", knock: "叩いている。何度も、何度も。",
+      scratch: "包帯の指が、扉を掻いている。",
+      leave: "引きずる音が、遠ざかっていく。",
+      caught: "扉が開いた。包帯の腕が、伸びてきた。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "approach", d: 2.6 }, { t: "knock", d: 2.9 },
+        { t: "listen", d: 1.8 }, { t: "knock", d: 2.7 }, { t: "leave", d: 2.2 }
+      ] }),
+    E({ id: "kuchisake", name: "口裂け女", gait: "lurch", voice: "scissors",
+      trait: "鋏を鳴らして急に詰め寄り、隙間から覗く",
+      threshold: 0.44, rate: 1.14, drain: 1.0, tilt: -0.7, sting: 1319,
+      calm: "鋏の音がする。シャキ、シャキ。", approach: "鋏を鳴らして、詰め寄ってくる。",
+      listen: "裂けた口が、笑っている。", fake: "去っていく……？",
+      back: "戻ってきた。", peer: "顔が、隙間に張り付いている。",
+      leave: "鋏の音が、遠ざかっていく。",
+      caught: "扉が開いた。鋏が、開いた。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "burst", d: 1.9 }, { t: "peer", d: 2.4 },
+        { t: "fake", d: 1.15 }, { t: "listen", d: 2.5 }, { t: "leave", d: 2.0 }
+      ] }),
+    E({ id: "rouba", name: "腰曲がり老婆", gait: "cane", voice: "cane",
+      trait: "杖で床と扉を叩きながら徘徊する",
+      threshold: 0.44, rate: 1.02, drain: 1.0, tilt: 0.9, sting: 1047,
+      calm: "杖の音がする。トン、トン。", approach: "腰を曲げて、近づいてくる。",
+      listen: "にやにやと、聞いている。", fake: "去っていく……？",
+      back: "戻ってきた。", patrol: "杖を突いて、行ったり来たりしている。",
+      knock: "杖で、扉を叩いている。",
+      leave: "杖の音が、遠ざかっていく。",
+      caught: "扉が開いた。老婆が、笑っていた。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "approach", d: 2.8 }, { t: "patrol", d: 4.6 },
+        { t: "knock", d: 2.6, style: "cane" }, { t: "listen", d: 1.9 },
+        { t: "leave", d: 2.2 }
+      ] }),
+    E({ id: "futago", name: "双子の女", gait: "walk", voice: "whisper", twin: true,
+      trait: "二人で来る。一人去っても、もう一人がいる",
+      threshold: 0.48, rate: 1.08, drain: 1.02, tilt: -1, sting: 1175,
+      calm: "足音が、二つ重なっている。", approach: "二人並んで、近づいてくる。",
+      listen: "二人とも、聞いている。", fake: "一人が、去っていく……？",
+      back: "まだ、いる。", knock: "二人で、扉を叩いている。",
+      leave: "二つの足音が、遠ざかっていく。",
+      caught: "扉が開いた。二つの顔が、並んでいた。",
+      phases: [
+        { t: "calm", d: 2.8 }, { t: "approach", d: 2.7 }, { t: "listen", d: 2.3 },
+        { t: "fake", d: 1.5 }, { t: "knock", d: 2.7, style: "double" },
+        { t: "leave", d: 2.4 }
+      ] }),
+    E({ id: "suishi", name: "水死体の女", gait: "float", voice: "gurgle",
+      trait: "水を滴らせて漂い寄り、隙間から覗く",
+      threshold: 0.47, rate: 1.06, drain: 1.0, tilt: -1.2, sting: 932,
+      calm: "水の滴る音がする。", approach: "足音はない。水だけが、近づいてくる。",
+      listen: "喉の奥で、水が鳴っている。", fake: "去っていく……？",
+      back: "戻ってきた。", peer: "濡れた顔が、隙間に張り付いている。",
+      leave: "滴る音が、遠ざかっていく。",
+      caught: "扉が開いた。冷たい水が、流れ込んだ。",
+      phases: [
+        { t: "calm", d: 2.8 }, { t: "approach", d: 3.0 }, { t: "peer", d: 2.5 },
+        { t: "fake", d: 1.3 }, { t: "listen", d: 2.4 }, { t: "leave", d: 2.4 }
+      ] }),
+    E({ id: "chi", name: "血塗れ人形", gait: "steps", voice: "giggleLow", stepCount: 5,
+      trait: "速い。笑い声が低く、爪で引っ掻く",
+      threshold: 0.46, rate: 1.16, drain: 1.02, tilt: 1.3, sting: 1397,
+      calm: "低い笑い声がする。", approach: "速い。一歩、また一歩。",
+      listen: "首が、ありえない角度で傾いている。", fake: "去っていく……？",
+      back: "戻ってきた。", scratch: "小さな爪が、扉を引っ掻いている。",
+      leave: "低い笑い声が、遠ざかっていく。",
+      caught: "扉が開いた。人形が、血塗れで笑っていた。",
+      phases: [
+        { t: "calm", d: 2.4 }, { t: "steps", d: 2.8 }, { t: "listen", d: 2.1 },
+        { t: "scratch", d: 2.0 }, { t: "fake", d: 1.0 }, { t: "listen", d: 2.2 },
+        { t: "leave", d: 1.8 }
+      ] }),
+    E({ id: "sakasa", name: "逆さ人形", gait: "ceiling", voice: "giggle", flip: true,
+      trait: "天井から逆さに降りてくる",
+      threshold: 0.47, rate: 1.1, drain: 1.0, tilt: 1, sting: 1480,
+      calm: "頭の上で、笑い声がする。", approach: "天井から、逆さに降りてくる。",
+      listen: "逆さの顔が、聞いている。", fake: "天井へ、戻っていく……？",
+      back: "落ちてきた。", slam: "落ちてきた！",
+      leave: "天井を這う音が、遠ざかっていく。",
+      caught: "扉が開いた。逆さの顔が、目の前にあった。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "approach", d: 2.8 }, { t: "listen", d: 2.3 },
+        { t: "fake", d: 1.2 }, { t: "slam", d: 0.85 }, { t: "listen", d: 2.2 },
+        { t: "leave", d: 2.0 }
+      ] }),
+    E({ id: "kage", name: "影の男", gait: "shadow", voice: "drone",
+      trait: "足音はない。暗転のたびに近づいている",
+      threshold: 0.45, rate: 1.12, drain: 1.0, tilt: 0.3, sting: 831,
+      calm: "何も聞こえない。それが、怖い。", approach: "暗くなるたび、近づいている。",
+      listen: "影が、立っている。目だけが見える。", fake: "去っていく……？",
+      back: "まだ、いる。", vanish: "消えた……？",
+      leave: "気配が、薄れていく。",
+      caught: "扉が開いた。影が、覆いかぶさった。",
+      phases: [
+        { t: "calm", d: 2.8 }, { t: "blackout", d: 3.4 }, { t: "listen", d: 2.5 },
+        { t: "vanish", d: 1.4 }, { t: "listen", d: 2.6 }, { t: "leave", d: 2.2 }
+      ] }),
+    E({ id: "kao", name: "隙間の顔", gait: "face", voice: "wet",
+      trait: "顔だけが隙間に現れ、左右に追ってくる",
+      threshold: 0.4, rate: 1.14, drain: 1.02, tilt: -0.6, sting: 1109,
+      calm: "湿った呼吸が、聞こえる。", approach: "顔が、隙間に現れた。",
+      listen: "顔が、こちらを見ている。", fake: "顔が、引いていく……？",
+      back: "また、現れた。", peer: "顔が、隙間いっぱいに広がっている。",
+      vanish: "消えた……？",
+      leave: "呼吸が、遠ざかっていく。",
+      caught: "扉が開いた。顔が、飛び込んできた。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "peer", d: 2.6 }, { t: "vanish", d: 1.2 },
+        { t: "peer", d: 2.8 }, { t: "fake", d: 1.1 }, { t: "listen", d: 2.0 },
+        { t: "leave", d: 1.8 }
+      ] }),
+    E({ id: "me", name: "覗く目玉", gait: "eye", voice: "wet",
+      trait: "瞬きの間だけ、息ができる",
+      threshold: 0.42, rate: 1.1, drain: 1.0, tilt: 0, sting: 988,
+      calm: "湿った音がする。ぬるり、と。", approach: "何かが、漂い寄ってくる。",
+      listen: "目が、見ている。", fake: "去っていく……？",
+      back: "戻ってきた。", blink: "目が開いている間は、息をするな。瞬きで吸え。",
+      peer: "瞳が、隙間いっぱいに広がっている。",
+      leave: "漂う気配が、遠ざかっていく。",
+      caught: "扉が開いた。瞳が、すべてを見ていた。",
+      phases: [
+        { t: "calm", d: 2.6 }, { t: "approach", d: 2.6 }, { t: "blink", d: 4.6 },
+        { t: "peer", d: 2.2 }, { t: "blink", d: 3.45 }, { t: "leave", d: 2.0 }
+      ] })
+  ];
+  var BOSS = E({ id: "nameless", name: "名もなきもの", gait: "lurch",
+    voice: "whisper", boss: true,
+    trait: "すべてを兼ね備えた、最後のもの",
+    threshold: 0.44, rate: 1.18, drain: 1.08, tilt: -1.4, sting: 880,
+    calm: "何かが、来る。名前は、ない。", approach: "関節の鳴る音。止まっては、近づく。",
+    listen: "目が、隙間を覗いている。", fake: "去っていく……？",
+    back: "戻ってきた。最初から、いたのかもしれない。",
+    sniff: "嗅いでいる。嗅ぐ瞬間に息を止めろ。",
+    knock: "叩いている。知っている、というように。",
+    scratch: "長い指が、扉を引っ掻いている。",
+    peer: "顔が、隙間に張り付いている。",
+    leave: "気配が、薄れていく……本当に？",
+    caught: "扉が開いた。それは、ずっと知っていた。",
+    phases: [
+      { t: "calm", d: 2.6 }, { t: "burst", d: 2.0 }, { t: "sniff", d: 3.45 },
+      { t: "knock", d: 2.7, style: "hard" }, { t: "fake", d: 1.3 },
+      { t: "scratch", d: 2.0 }, { t: "peer", d: 2.3 }, { t: "listen", d: 2.6 },
+      { t: "leave", d: 2.8 }
+    ] });
+  var ALL = POOL.concat([BOSS]);
+
+
+
+  /* ---------------- Dot-art engine ---------------- */
+"use strict";
+/* ============ pixel buffer + painter ============ */
+function C(hex, a) {
+  var n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, a === undefined ? 255 : a];
+}
+function mix(c1, c2, t) {
+  return [c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t,
+          c1[2] + (c2[2] - c1[2]) * t, 255];
+}
+function shade(c, f) { return [c[0] * f, c[1] * f, c[2] * f, c[3] === undefined ? 255 : c[3]]; }
+function makeBuf(w, h) { return { w: w, h: h, d: new Uint8ClampedArray(w * h * 4) }; }
+function setPx(b, x, y, c) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return;
+  var i = (y * b.w + x) * 4, a = c[3] === undefined ? 255 : c[3];
+  if (a >= 255) { b.d[i] = c[0]; b.d[i + 1] = c[1]; b.d[i + 2] = c[2]; b.d[i + 3] = 255; }
+  else if (a > 0) {
+    var t = a / 255, ia = 1 - t, oa = b.d[i + 3] / 255;
+    b.d[i] = c[0] * t + b.d[i] * ia;
+    b.d[i + 1] = c[1] * t + b.d[i + 1] * ia;
+    b.d[i + 2] = c[2] * t + b.d[i + 2] * ia;
+    b.d[i + 3] = Math.max(b.d[i + 3], a);
+  }
+}
+function getA(b, x, y) {
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return 0;
+  return b.d[(y * b.w + x) * 4 + 3];
+}
+function rect(b, x, y, w, h, c) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  var a = c[3] === undefined ? 255 : c[3];
+  if (a < 255) {
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) setPx(b, x + i, y + j, c);
+    return;
+  }
+  var x0 = Math.max(0, x), x1 = Math.min(b.w, x + w);
+  var y0 = Math.max(0, y), y1 = Math.min(b.h, y + h);
+  for (var yy = y0; yy < y1; yy++) {
+    var row = yy * b.w * 4;
+    for (var xx = x0; xx < x1; xx++) {
+      var idx = row + xx * 4;
+      b.d[idx] = c[0]; b.d[idx + 1] = c[1]; b.d[idx + 2] = c[2]; b.d[idx + 3] = 255;
+    }
+  }
+}
+function ellipse(b, cx, cy, rx, ry, c) {
+  var a = c[3] === undefined ? 255 : c[3];
+  var y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(b.h - 1, Math.ceil(cy + ry));
+  for (var y = y0; y <= y1; y++) {
+    var dy = (y - cy) / ry;
+    var span = rx * Math.sqrt(Math.max(0, 1 - dy * dy));
+    var x0 = Math.max(0, Math.ceil(cx - span)), x1 = Math.min(b.w - 1, Math.floor(cx + span));
+    if (a >= 255) {
+      var row = y * b.w * 4;
+      for (var x = x0; x <= x1; x++) {
+        var idx = row + x * 4;
+        b.d[idx] = c[0]; b.d[idx + 1] = c[1]; b.d[idx + 2] = c[2]; b.d[idx + 3] = 255;
+      }
+    } else {
+      for (var x2 = x0; x2 <= x1; x2++) setPx(b, x2, y, c);
+    }
+  }
+}
+function poly(b, pts, c) {
+  var minY = 1e9, maxY = -1e9, i;
+  for (i = 0; i < pts.length; i++) { minY = Math.min(minY, pts[i][1]); maxY = Math.max(maxY, pts[i][1]); }
+  for (var y = Math.floor(minY); y <= maxY; y++) {
+    var nodes = [];
+    for (i = 0; i < pts.length; i++) {
+      var p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+      if ((p1[1] <= y && p2[1] > y) || (p2[1] <= y && p1[1] > y))
+        nodes.push(p1[0] + (y - p1[1]) / (p2[1] - p1[1]) * (p2[0] - p1[0]));
+    }
+    nodes.sort(function (a, b2) { return a - b2; });
+    var pa = c[3] === undefined ? 255 : c[3];
+    for (i = 0; i + 1 < nodes.length; i += 2) {
+      var px0 = Math.max(0, Math.ceil(nodes[i]));
+      var px1 = Math.min(b.w - 1, Math.floor(nodes[i + 1]));
+      if (y < 0 || y >= b.h) continue;
+      if (pa >= 255) {
+        var row = y * b.w * 4;
+        for (var x = px0; x <= px1; x++) {
+          var idx = row + x * 4;
+          b.d[idx] = c[0]; b.d[idx + 1] = c[1]; b.d[idx + 2] = c[2]; b.d[idx + 3] = 255;
+        }
+      } else {
+        for (var x2 = px0; x2 <= px1; x2++) setPx(b, x2, y, c);
+      }
+    }
+  }
+}
+function line(b, x0, y0, x1, y1, c, thick) {
+  thick = thick || 1;
+  var dist = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  var steps = Math.ceil(dist * 2);
+  var r = (thick - 1) / 2;
+  for (var i = 0; i <= steps; i++) {
+    var x = x0 + (x1 - x0) * i / steps, y = y0 + (y1 - y0) * i / steps;
+    for (var dy = -Math.ceil(r); dy <= Math.ceil(r); dy++)
+      for (var dx = -Math.ceil(r); dx <= Math.ceil(r); dx++)
+        if (dx * dx + dy * dy <= r * r + 0.4) setPx(b, x + dx, y + dy, c);
+  }
+}
+function dither(b, x, y, w, h, c, density) {
+  for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+    var v = ((i * 7 + j * 13) % 16) / 16;
+    if (v < density) setPx(b, x + i, y + j, c);
+  }
+}
+/* apply fn(x,y) -> color|null only where already opaque */
+function overlay(b, fn, box) {
+  var src = new Uint8ClampedArray(b.d);
+  var x0 = box ? Math.max(0, Math.floor(box[0])) : 0;
+  var y0 = box ? Math.max(0, Math.floor(box[1])) : 0;
+  var x1 = box ? Math.min(b.w - 1, Math.ceil(box[2])) : b.w - 1;
+  var y1 = box ? Math.min(b.h - 1, Math.ceil(box[3])) : b.h - 1;
+  for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
+    if (src[(y * b.w + x) * 4 + 3] === 0) continue;
+    var c = fn(x, y);
+    if (c) setPx(b, x, y, c);
+  }
+}
+function outline(b, c) {
+  var src = new Uint8ClampedArray(b.d), W = b.w, H = b.h;
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    var i = (y * W + x) * 4;
+    if (src[i + 3] > 0) continue;
+    if ((x > 0 && src[i - 1] > 0) || (x < W - 1 && src[i + 7] > 0) ||
+        (y > 0 && src[i - W * 4 + 3] > 0) || (y < H - 1 && src[i + W * 4 + 3] > 0)) {
+      b.d[i] = c[0]; b.d[i + 1] = c[1]; b.d[i + 2] = c[2]; b.d[i + 3] = 255;
+    }
+  }
+}
+/* moonlight rim on upper-left edges */
+function rimLight(b, c, strength) {
+  var src = new Uint8ClampedArray(b.d), W = b.w, H = b.h;
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+    var i = (y * W + x) * 4;
+    if (!src[i + 3]) continue;
+    if ((x === 0 || !src[i - 1]) || (y === 0 || !src[i - W * 4 + 3])) {
+      b.d[i] += (c[0] - b.d[i]) * strength;
+      b.d[i + 1] += (c[1] - b.d[i + 1]) * strength;
+      b.d[i + 2] += (c[2] - b.d[i + 2]) * strength;
+    }
+  }
+}
+function blit(dst, src, dx, dy, scale, flipX, flipY, alpha, tint) {
+  scale = scale || 1; alpha = alpha === undefined ? 1 : alpha;
+  var scX = scale.length ? scale[0] : scale;
+  var scY = scale.length ? scale[1] : scale;
+  var dw = Math.round(src.w * scX), dh = Math.round(src.h * scY);
+  var x0 = Math.max(0, -dx), x1 = Math.min(dw, dst.w - dx);
+  var y0 = Math.max(0, -dy), y1 = Math.min(dh, dst.h - dy);
+  var tr = tint ? tint[0] : 1, tg = tint ? tint[1] : 1, tb = tint ? tint[2] : 1;
+  var sd = src.d, dd = dst.d;
+  for (var y = y0; y < y1; y++) {
+    var sy = Math.floor(y / scY); if (flipY) sy = src.h - 1 - sy;
+    var sRow = sy * src.w * 4;
+    var dRow = (dy + y) * dst.w * 4;
+    for (var x = x0; x < x1; x++) {
+      var sx = Math.floor(x / scX); if (flipX) sx = src.w - 1 - sx;
+      var si = sRow + sx * 4;
+      var a = sd[si + 3] * alpha;
+      if (a < 8) continue;
+      var di = dRow + (dx + x) * 4;
+      if (a >= 250) {
+        dd[di] = sd[si] * tr; dd[di + 1] = sd[si + 1] * tg;
+        dd[di + 2] = sd[si + 2] * tb; dd[di + 3] = 255;
+      } else {
+        var t = a / 255, ia = 1 - t;
+        dd[di] = sd[si] * tr * t + dd[di] * ia;
+        dd[di + 1] = sd[si + 1] * tg * t + dd[di + 1] * ia;
+        dd[di + 2] = sd[si + 2] * tb * t + dd[di + 2] * ia;
+        if (a > dd[di + 3]) dd[di + 3] = a;
+      }
+    }
+  }
+}
+/* deterministic rng */
+function rng(seed) {
+  var s = seed % 2147483647; if (s <= 0) s += 2147483646;
+  return function () { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; };
+}
+
+
+/* ============ enemy sprite builder ============
+   Canvas 56x88. Ground line y=86. Pose-driven: every frame is
+   composed from parts (head / arms / legs / hair) so the enemy
+   actually moves limb by limb, in discrete dot frames.       */
+var SPR_W = 56, SPR_H = 88;
+
+function drawArm(b, cfg, sx, sy, angDeg, bendDeg, len, isFar, pose) {
+  var P = cfg.pal;
+  var a1 = angDeg * Math.PI / 180;
+  var upper = len * 0.52, fore = len * 0.48;
+  var ex = sx + Math.sin(a1) * upper, ey = sy + Math.cos(a1) * upper;
+  var a2 = (angDeg + bendDeg) * Math.PI / 180;
+  var hx = ex + Math.sin(a2) * fore, hy = ey + Math.cos(a2) * fore;
+  var sleeve = isFar ? shade(P.cloth, 0.55) : P.cloth;
+  var sleeveD = shade(sleeve, 0.62);
+  var skin = isFar ? shade(P.skin, 0.6) : P.skin;
+  var wdt = cfg.body === "bulky" ? 7 : cfg.body === "doll" ? 4 : 5;
+  // sleeve (upper arm), slightly tapered: two passes
+  line(b, sx, sy, ex, ey, sleeveD, wdt);
+  line(b, sx - 0.6, sy - 0.6, ex - 0.6, ey - 0.6, sleeve, wdt - 2);
+  // forearm: bare skin for dress/doll/boss, sleeve for coat
+  var foreCol = (cfg.body === "coat" || cfg.body === "bulky" || cfg.body === "hunch")
+    ? sleeve : skin;
+  line(b, ex, ey, hx, hy, shade(foreCol, 0.7), wdt - 2);
+  line(b, ex - 0.5, ey - 0.5, hx - 0.5, hy - 0.5, foreCol, wdt - 3.4);
+  // hand + long fingers
+  var spread = pose.claw ? 1 : 0.35;
+  ellipse(b, hx, hy, 2.2, 2.8, skin);
+  var fl = cfg.body === "boss" ? 8 : cfg.acc === "claws" ? 6.5 : 4.5;
+  for (var f = -1; f <= 1; f++) {
+    var fa = a2 + f * 0.42 * spread;
+    var fx = hx + Math.sin(fa) * fl, fy = hy + Math.cos(fa) * fl;
+    line(b, hx, hy, fx, fy, shade(skin, 0.85), 1.6);
+    if (cfg.acc === "claws" || cfg.body === "boss")
+      line(b, fx, fy, fx + Math.sin(fa) * 2.4, fy + Math.cos(fa) * 2.4, C("#d8d2c2"), 1.2);
+  }
+  return { hx: hx, hy: hy, ang: a2 };
+}
+
+function drawLeg(b, cfg, hx, hy, swing, isFar) {
+  var P = cfg.pal;
+  var pants = cfg.body === "coat" || cfg.body === "bulky" || cfg.body === "hunch";
+  var col = pants ? shade(P.cloth, isFar ? 0.5 : 0.78) : shade(P.skin, isFar ? 0.55 : 0.9);
+  var footX = hx + swing * 7, footY = 85 - Math.max(0, swing) * 2.2;
+  var kneeX = hx + swing * 3.4, kneeY = (hy + footY) / 2;
+  var wdt = cfg.body === "bulky" ? 7 : 5;
+  line(b, hx, hy, kneeX, kneeY, shade(col, 0.75), wdt);
+  line(b, kneeX, kneeY, footX, footY - 2, col, wdt - 1.4);
+  // shoe / bare foot
+  if (pants || cfg.body === "doll") {
+    rect(b, footX - 2.4, footY - 2.4, 6.4, 2.6, shade(P.accent, isFar ? 0.5 : 0.85));
+  } else {
+    rect(b, footX - 2, footY - 1.8, 5.4, 2, shade(P.skin, isFar ? 0.55 : 0.92));
+  }
+}
+
+function drawHairBack(b, cfg, cx, topY, sway) {
+  var P = cfg.pal;
+  if (cfg.hair === "none" || cfg.hair === "bun") return;
+  var len = cfg.hair === "bob" ? 26 : cfg.hair === "twin" ? 30 : 52;
+  var wTop = cfg.body === "doll" ? 13 : 11.5;
+  var pts = [];
+  pts.push([cx - wTop, topY + 6]);
+  pts.push([cx - wTop - 2.5, topY + len * 0.55]);
+  // jagged hem
+  var hemY = topY + len;
+  var n = 7;
+  for (var i = 0; i <= n; i++) {
+    var x = cx - wTop - 2 + (2 * wTop + 4) * i / n + sway * (i / n - 0.5);
+    var y = hemY - (i % 2 ? 3.5 + (i * 37 % 4) : 0);
+    pts.push([x, y]);
+  }
+  pts.push([cx + wTop + 2.5, topY + len * 0.55]);
+  pts.push([cx + wTop, topY + 6]);
+  poly(b, pts, shade(P.hair, 0.72));
+  // strand shading
+  var r = rng(cfg.seed || 3);
+  for (var s = 0; s < 26; s++) {
+    var sx = cx - wTop + r() * wTop * 2;
+    var sy = topY + 8 + r() * len * 0.4;
+    line(b, sx, sy, sx + sway * 0.4 + (r() - 0.5) * 2, sy + len * (0.3 + r() * 0.35),
+      shade(P.hair, 0.45 + r() * 0.5), 1.3);
+  }
+  if (cfg.hair === "twin") {
+    ellipse(b, cx - wTop - 1.4, topY + 11, 3.9, 11, shade(P.hair, 0.8));
+    ellipse(b, cx + wTop + 1.4, topY + 11, 3.9, 11, shade(P.hair, 0.8));
+  }
+}
+
+function drawFace(b, cfg, cx, cy, rx, ry, pose) {
+  var P = cfg.pal;
+  var tilt = pose.headTilt || 0;         // -1..1, eyes/mouth shear
+  var eyeY = cy + 0.5, eyeDX = rx * 0.42;
+  var dark = C("#0a0a0c"), blood = C("#7d1410"), bloodD = C("#4d0b09");
+  function eye(ex, ey, kind) {
+    if (kind === "pits") {
+      ellipse(b, ex, ey, 2.5, 3.4, dark);
+      if (pose.eyeWide) ellipse(b, ex, ey, 3.1, 4.2, dark);
+    } else if (kind === "red") {
+      ellipse(b, ex, ey, 2.4, 3, dark);
+      setPx(b, ex, ey, C("#ff2a1e")); setPx(b, ex, ey - 1, C("#ff2a1e"));
+      setPx(b, ex - 1, ey, C("#c40f08")); setPx(b, ex + 1, ey, C("#c40f08"));
+    } else if (kind === "white") {
+      ellipse(b, ex, ey, 2.3, 2.9, C("#cfd6d2"));
+      setPx(b, ex, ey + 1, dark); setPx(b, ex, ey, dark);
+    } else if (kind === "doll") {
+      ellipse(b, ex, ey, 2.6, 3.8, C("#e6e0d2"));
+      ellipse(b, ex, ey + 0.6, 1.7, 2.6, C("#1c1410"));
+      setPx(b, ex - 1, ey - 1.4, C("#ffffff"));
+      // lashes
+      line(b, ex - 2.6, ey - 3.2, ex + 2.6, ey - 3.6, dark, 1.2);
+    } else if (kind === "mask") {
+      ellipse(b, ex, ey, 2.2, 2.8, dark);
+    }
+  }
+  var kind = cfg.eyes || "pits";
+  if (cfg.face !== "bandage") {
+    eye(cx - eyeDX, eyeY - tilt * 1.6, kind);
+    eye(cx + eyeDX, eyeY + tilt * 1.6, kind);
+    // brow shadow
+    line(b, cx - eyeDX - 2.6, eyeY - 4.4 - tilt * 1.6, cx - eyeDX + 2.6, eyeY - 4.9 - tilt * 1.6, shade(P.skin, 0.55), 1.4);
+    line(b, cx + eyeDX - 2.6, eyeY - 4.9 + tilt * 1.6, cx + eyeDX + 2.6, eyeY - 4.4 + tilt * 1.6, shade(P.skin, 0.55), 1.4);
+  }
+  // nose shadow
+  setPx(b, cx, cy + ry * 0.34, shade(P.skin, 0.6));
+  setPx(b, cx, cy + ry * 0.34 + 1, shade(P.skin, 0.68));
+  var my = cy + ry * 0.58, open = pose.mouthOpen || 0;
+  if (cfg.face === "slit") {
+    // kuchisake: mask over lower face, red slit grin ear to ear
+    poly(b, [[cx - rx * 0.92, cy + ry * 0.18], [cx + rx * 0.92, cy + ry * 0.18],
+             [cx + rx * 0.7, cy + ry * 0.98], [cx - rx * 0.7, cy + ry * 0.98]],
+         C("#ddd6c6"));
+    line(b, cx - rx * 0.92, cy + ry * 0.18, cx + rx * 0.92, cy + ry * 0.18, C("#8f8878"), 1.2);
+    for (var i = -8; i <= 8; i++) {
+      var t = i / 8, yy = my - Math.abs(t) * 2.2 + open * 2;
+      setPx(b, cx + t * rx * 1.04, yy, blood);
+      setPx(b, cx + t * rx * 1.04, yy + 1, bloodD);
+    }
+    // stitches
+    for (var s2 = -3; s2 <= 3; s2++)
+      line(b, cx + s2 * 3.4, my - 2.6, cx + s2 * 3.4 + 1, my + 1.6, dark, 1);
+  } else if (cfg.face === "old") {
+    // thin wide smile, few teeth, deep wrinkles
+    for (var og = -9; og <= 9; og++) {
+      var ot = og / 9, oy = my + 1.6 - Math.abs(ot) * 2.6 - open * (1 - Math.abs(ot)) * 2.4;
+      setPx(b, cx + ot * rx * 0.78, oy, C("#2c1c16"));
+      if (Math.abs(ot) < 0.55) setPx(b, cx + ot * rx * 0.78, oy + 1.2, C("#c9bda2"));
+    }
+    line(b, cx - rx * 0.62, cy + ry * 0.34, cx - rx * 0.8, my + 0.6, shade(P.skin, 0.55), 1.2);
+    line(b, cx + rx * 0.62, cy + ry * 0.34, cx + rx * 0.8, my + 0.6, shade(P.skin, 0.55), 1.2);
+    line(b, cx - rx * 0.5, cy - ry * 0.34, cx + rx * 0.5, cy - ry * 0.38, shade(P.skin, 0.62), 1.1);
+  } else if (cfg.face === "grin") {
+    var gw = rx * (cfg.face === "old" ? 0.72 : 0.62);
+    for (var g = -8; g <= 8; g++) {
+      var gt = g / 8, gy = my - (1 - Math.abs(gt)) * (1.6 + open * 3.4);
+      setPx(b, cx + gt * gw, gy, dark);
+      setPx(b, cx + gt * gw, gy + 1, dark);
+      if (open > 0.3 && Math.abs(gt) < 0.8) setPx(b, cx + gt * gw, gy + 2, bloodD);
+    }
+    // teeth
+    for (var th = -3; th <= 3; th++)
+      setPx(b, cx + th * 2.1, my - 0.4 - (1 - Math.abs(th) / 3.4) * (1.2 + open * 3), C("#d9d2ba"));
+  } else if (cfg.face === "doll") {
+    ellipse(b, cx, my, 2.2 + open * 1.6, 1.5 + open * 2.4, bloodD);
+    setPx(b, cx - 1, my - 1, C("#a03428")); setPx(b, cx, my - 1, C("#a03428"));
+    // cheek blush, too much of it
+    dither(b, cx - rx * 0.85, cy + ry * 0.32, 4.4, 3.4, C("#9c4a44", 105), 0.4);
+    dither(b, cx + rx * 0.85 - 3.6, cy + ry * 0.32, 4.4, 3.4, C("#9c4a44", 105), 0.4);
+  } else if (cfg.face === "mask") {
+    // killer mask: blank, small dark mouth slit
+    rect(b, cx - 2.6, my, 5.4, 1.6, dark);
+    line(b, cx - rx * 0.7, cy - ry * 0.55, cx - rx * 0.4, cy - ry * 0.1, C("#6e6a5e"), 1);
+    line(b, cx + rx * 0.62, cy + ry * 0.1, cx + rx * 0.45, cy + ry * 0.55, C("#6e6a5e"), 1);
+  } else if (cfg.face === "bandage") {
+    // wrapped head: stripes, one red eye peeking
+    overlay(b, function (x, y) {
+      if (y < cy - ry - 1 || y > cy + ry + 1) return null;
+      if (Math.abs(x - cx) > rx + 1) return null;
+      var band = Math.floor((y - (cy - ry)) / 3.4) % 2;
+      return band ? C("#b7ab92") : C("#8d8271");
+    }, [cx - rx - 2, cy - ry - 2, cx + rx + 2, cy + ry + 2]);
+    ellipse(b, cx - eyeDX, eyeY, 2.7, 2.2, dark);
+    setPx(b, cx - eyeDX, eyeY, C("#ff2a1e")); setPx(b, cx - eyeDX, eyeY - 1, C("#ff2a1e"));
+    // blood seeping through
+    dither(b, cx + 2, cy + 2, 7, 8, C("#6d100c", 170), 0.4);
+    rect(b, cx - 3, my + 1, 6, 1.4, bloodD);
+  } else {
+    // default: small dark mouth, opens when close
+    ellipse(b, cx, my, 1.8 + open * 2.2, 1.2 + open * 3.2, dark);
+    if (open > 0.4) ellipse(b, cx, my + 1.4, 1.4 + open, 1.6, bloodD);
+  }
+  if (cfg.bloodEye) {
+    line(b, cx - eyeDX, eyeY + 3, cx - eyeDX - 0.6, eyeY + 9, blood, 1.6);
+    line(b, cx + eyeDX, eyeY + 3, cx + eyeDX + 0.6, eyeY + 7, bloodD, 1.4);
+  }
+  if (cfg.cracks) {
+    var r = rng(cfg.seed || 5);
+    for (var cr = 0; cr < 2; cr++) {
+      var px0 = cx + (r() - 0.5) * rx * 1.5, py0 = cy - ry * 0.7 + r() * ry;
+      for (var seg = 0; seg < 4; seg++) {
+        var px1 = px0 + (r() - 0.5) * 5, py1 = py0 + 2.4 + r() * 2.4;
+        line(b, px0, py0, px1, py1, C("#6b5a52"), 1);
+        px0 = px1; py0 = py1;
+      }
+    }
+  }
+}
+
+function drawHead(b, cfg, cx, cy, pose) {
+  var P = cfg.pal;
+  var rx = cfg.body === "doll" ? 10 : cfg.body === "bulky" ? 8.2 : 8.2;
+  var ry = cfg.body === "doll" ? 10.5 : 10.6;
+  if (cfg.body === "boss") { rx = 8; ry = 12; }
+  // neck
+  rect(b, cx - 2.6, cy + ry - 3, 5.4, 6, shade(P.skin, 0.72));
+  // skull + jaw taper
+  ellipse(b, cx, cy, rx, ry, P.skin);
+  poly(b, [[cx - rx * 0.82, cy + ry * 0.25], [cx + rx * 0.82, cy + ry * 0.25],
+           [cx + rx * 0.34, cy + ry * 1.04], [cx - rx * 0.34, cy + ry * 1.04]], P.skin);
+  // side shading (moonlight from left)
+  overlay(b, function (x, y) {
+    if (y < cy - ry - 1 || y > cy + ry + 2 || Math.abs(x - cx) > rx + 1) return null;
+    if (x > cx + rx * 0.52) return shade(P.skin, 0.68);
+    if (x > cx + rx * 0.3) return ((x + y) % 2) ? shade(P.skin, 0.78) : shade(P.skin, 0.88);
+    if (x > cx + rx * 0.12) return ((x * 3 + y) % 4 === 0) ? shade(P.skin, 0.88) : null;
+    return null;
+  }, [cx - rx - 2, cy - ry - 2, cx + rx + 3, cy + ry + 3]);
+  if (cfg.face === "mask") {
+    ellipse(b, cx, cy, rx + 0.4, ry + 0.4, C("#c4beb0"));
+    overlay(b, function (x, y) {
+      if (y < cy - ry - 1 || y > cy + ry + 1 || Math.abs(x - cx) > rx + 1) return null;
+      if (x > cx + rx * 0.45) return C("#8d887c");
+      if (x > cx + rx * 0.18) return C("#a8a294");
+      return null;
+    }, [cx - rx - 2, cy - ry - 2, cx + rx + 2, cy + ry + 2]);
+  }
+  drawFace(b, cfg, cx, cy, rx, ry, pose);
+  // hair front
+  if (cfg.hair === "bun") {
+    ellipse(b, cx, cy - ry - 2.4, 5, 4.4, shade(P.hair, 0.85));
+    ellipse(b, cx, cy - ry + 1.6, rx + 0.6, ry * 0.52, P.hair);
+    // wisps
+    line(b, cx - rx, cy - 2, cx - rx - 1.4, cy + 7, P.hair, 1.6);
+    line(b, cx + rx, cy - 2, cx + rx + 1.2, cy + 6, shade(P.hair, 0.8), 1.6);
+  } else if (cfg.hair === "messy") {
+    ellipse(b, cx, cy - ry + 2.2, rx + 1, ry * 0.55, P.hair);
+    var r = rng(cfg.seed || 9);
+    for (var i = 0; i < 9; i++) {
+      var hx = cx - rx + i * (rx * 2 / 8);
+      line(b, hx, cy - ry + 1, hx + (r() - 0.5) * 4, cy - ry - 2 - r() * 3.4, P.hair, 1.8);
+    }
+  } else if (cfg.hair !== "none") {
+    // fringe: solid mass with a jagged lower edge over the face
+    ellipse(b, cx, cy - ry + 2.6, rx + 0.8, ry * 0.58, P.hair);
+    var cover = cfg.hairCover === undefined ? 0.5 : cfg.hairCover;
+    var baseDepth = (cfg.hair === "bob" || cfg.hair === "twin") ? 6.5
+      : 5 + cover * 12;
+    var fpts = [[cx - rx - 0.6, cy - ry + 1.5]];
+    var fn = 12;
+    for (var fi = 0; fi <= fn; fi++) {
+      var ft = fi / fn;
+      var fx2 = cx - rx - 0.6 + (rx * 2 + 1.2) * ft;
+      var asym = 0.45 + 0.75 * Math.abs(ft - 0.34) * 1.5;
+      var jag = (fi % 2 ? 0.55 : 1) * (0.75 + ((fi * 53) % 10) / 18);
+      fpts.push([fx2, cy - ry + 3.2 + baseDepth * asym * jag]);
+    }
+    fpts.push([cx + rx + 0.6, cy - ry + 1.5]);
+    poly(b, fpts, shade(P.hair, 0.88));
+    // a few strand lines inside the mass
+    for (var fs2 = 0; fs2 < 7; fs2++) {
+      var fst = fs2 / 6, fsx = cx - rx + 1.6 + fst * (rx * 2 - 3.2);
+      line(b, fsx, cy - ry + 2.6, fsx + (fst - 0.5) * 2,
+           cy - ry + 3.2 + baseDepth * (0.5 + 0.6 * Math.abs(fst - 0.34)),
+           shade(P.hair, 0.55), 1.2);
+    }
+    // side locks
+    line(b, cx - rx - 0.4, cy - 4, cx - rx - 1.2, cy + ry + 6, shade(P.hair, 0.8), 3);
+    line(b, cx + rx + 0.4, cy - 4, cx + rx + 1.2, cy + ry + 6, shade(P.hair, 0.65), 3);
+  }
+  if (cfg.bow) {
+    poly(b, [[cx + 5, cy - ry - 1], [cx + 12, cy - ry - 5], [cx + 12, cy - ry + 3]], P.accent);
+    poly(b, [[cx + 5, cy - ry - 1], [cx - 1, cy - ry - 5], [cx - 1, cy - ry + 3]], shade(P.accent, 0.8));
+    ellipse(b, cx + 5, cy - ry - 1, 2.2, 2.2, shade(P.accent, 0.7));
+  }
+}
+
+function drawTorso(b, cfg, cx, shoulderY, hipY, lean) {
+  var P = cfg.pal;
+  var sw = cfg.body === "bulky" ? 15 : cfg.body === "doll" ? 10.5 :
+           cfg.body === "boss" ? 10 : 12;
+  var hw = cfg.body === "bulky" ? 11.6 : cfg.body === "doll" ? 9.5 : 10;
+  var topX = cx + lean, botX = cx;
+  poly(b, [[topX - sw, shoulderY], [topX + sw, shoulderY + 1],
+           [botX + hw, hipY], [botX - hw, hipY]], P.cloth);
+  // shading right side + center fold
+  overlay(b, function (x, y) {
+    if (y < shoulderY || y > hipY) return null;
+    var t = (y - shoulderY) / Math.max(1, hipY - shoulderY);
+    var halfW = sw + (hw - sw) * t, midX = topX + (botX - topX) * t;
+    if (Math.abs(x - midX) > halfW + 1) return null;
+    if (x > midX + halfW * 0.5) return shade(P.cloth, 0.6);
+    if (x > midX + halfW * 0.24) return ((x + y) % 2) ? shade(P.cloth, 0.72) : shade(P.cloth, 0.85);
+    if (x > midX + halfW * 0.05) return ((x * 3 + y) % 4 === 0) ? shade(P.cloth, 0.88) : null;
+    if (Math.abs(x - midX) < 0.8) return shade(P.cloth, 0.72);
+    return null;
+  }, [0, shoulderY - 1, SPR_W - 1, hipY + 1]);
+  // collar
+  poly(b, [[topX - 5.4, shoulderY - 0.6], [topX + 5.4, shoulderY - 0.6],
+           [topX, shoulderY + 5.6]], shade(P.cloth, 1.22));
+  if (cfg.apron) {
+    poly(b, [[topX - 6.2, shoulderY + 9], [topX + 6.2, shoulderY + 9],
+             [botX + 7.8, hipY], [botX - 7.8, hipY]], C("#9a9384"));
+    line(b, topX - 6.2, shoulderY + 9, topX - 3.4, shoulderY + 1, C("#7e786c"), 2);
+    line(b, topX + 6.2, shoulderY + 9, topX + 3.4, shoulderY + 1, C("#6a655c"), 2);
+    overlay(b, function (x, y) {
+      if (y < shoulderY + 6 || y > hipY) return null;
+      if (x > cx + 4) return C("#6f6a5e");
+      return null;
+    }, [cx - 11, shoulderY + 5, cx + 11, hipY + 1]);
+  }
+  if (cfg.body === "coat" || cfg.body === "bulky") {
+    for (var i = 0; i < 4; i++)
+      setPx(b, cx + lean * (1 - i / 5) + 1.8, shoulderY + 8 + i * 6, shade(P.accent, 0.9));
+  }
+  if (cfg.bandageBody) {
+    overlay(b, function (x, y) {
+      if (y < shoulderY || y > hipY) return null;
+      var band = Math.floor((y + x * 0.34) / 4.2) % 2;
+      return band ? C("#a99c83") : C("#7e7462");
+    }, [0, shoulderY - 1, SPR_W - 1, hipY + 1]);
+  }
+  if (cfg.extraEyes) {
+    [[-5, 12], [5.4, 18], [-3.4, 26], [4, 33]].forEach(function (o) {
+      var ex = cx + o[0], ey = shoulderY + o[1];
+      ellipse(b, ex, ey, 2.4, 3, C("#0a0a0c"));
+      setPx(b, ex, ey, C("#e8e2d2")); setPx(b, ex, ey - 1, C("#e8e2d2"));
+    });
+  }
+  return { sw: sw, hw: hw };
+}
+
+function drawSkirt(b, cfg, cx, waistY, hemY, sway) {
+  var P = cfg.pal;
+  var topW = cfg.body === "doll" ? 9.5 : 10.4;
+  var hemW = cfg.body === "doll" ? 16.5 : cfg.body === "hunch" ? 15 : 14.6;
+  var pts = [[cx - topW, waistY], [cx + topW, waistY],
+             [cx + hemW + sway, hemY]];
+  var n = 8;
+  for (var i = n; i >= 0; i--) {
+    var t = i / n;
+    pts.push([cx - hemW + hemW * 2 * t + sway * t,
+              hemY - (i % 2 ? 2.6 + ((i * 31) % 3) : 0)]);
+  }
+  pts.push([cx - hemW + sway * 0.2, hemY - 2]);
+  poly(b, pts, shade(P.cloth, 0.92));
+  // folds
+  for (var f = -3; f <= 3; f++) {
+    line(b, cx + f * 2.6, waistY + 2,
+         cx + f * (hemW / 3.4) + sway, hemY - 2.4,
+         shade(P.cloth, f > 0 ? 0.52 : 0.7), 1.5);
+  }
+  if (cfg.body === "doll") {
+    // frill hem
+    for (var fr = 0; fr <= 10; fr++) {
+      var fx = cx - hemW + hemW * 2 * fr / 10 + sway * fr / 10;
+      ellipse(b, fx, hemY - 1.4, 2.3, 2.1, shade(P.cloth, 1.18));
+    }
+  }
+}
+
+function stains(b, cfg, cx, topY, botY, amount) {
+  if (!amount) return;
+  var r = rng((cfg.seed || 4) * 13 + 7);
+  for (var i = 0; i < amount; i++) {
+    var x = cx + (r() - 0.5) * 17, y = topY + r() * (botY - topY);
+    var blobs = 5 + Math.floor(r() * 7);
+    for (var k = 0; k < blobs; k++) {
+      var bx = x + (r() - 0.5) * 6.4, by = y + (r() - 0.5) * 7.4;
+      var rad = 0.8 + r() * 1.7;
+      for (var dy = -rad; dy <= rad; dy++) for (var dx = -rad; dx <= rad; dx++) {
+        if (dx * dx + dy * dy > rad * rad * (0.55 + r() * 0.7)) continue;
+        if (getA(b, Math.round(bx + dx), Math.round(by + dy)) === 0) continue;
+        setPx(b, bx + dx, by + dy, r() > 0.45 ? C("#420b08") : C("#52100c"));
+      }
+    }
+    if (r() > 0.45) {
+      var dl = 4 + r() * 8;
+      line(b, x, y + 2, x + (r() - 0.5) * 2.4, y + 2 + dl, C("#4d0d0a"), 1.3);
+      setPx(b, x, y + 2 + dl + 1, C("#63120e"));
+    }
+  }
+}
+
+function drawAccessory(b, cfg, hand, pose) {
+  var P = cfg.pal;
+  if (cfg.acc === "knife") {
+    var a = hand.ang + 2.5;   // blade points down-forward
+    var tx = hand.hx + Math.sin(a) * 17.5, ty = hand.hy + Math.cos(a) * 17.5;
+    line(b, hand.hx, hand.hy, hand.hx + Math.sin(a) * 4.4, hand.hy + Math.cos(a) * 4.4, C("#2c2119"), 2.6);
+    poly(b, [[hand.hx + Math.sin(a) * 4 - 1.7, hand.hy + Math.cos(a) * 4],
+             [hand.hx + Math.sin(a) * 4 + 1.7, hand.hy + Math.cos(a) * 4],
+             [tx, ty]], C("#b9c2c6"));
+    line(b, hand.hx + Math.sin(a) * 5, hand.hy + Math.cos(a) * 5, tx, ty, C("#e4ecee"), 1);
+    setPx(b, tx, ty, C("#7d1410")); setPx(b, tx, ty + 1.6, C("#7d1410"));
+  } else if (cfg.acc === "scissors") {
+    var openA = pose.scissorOpen === undefined ? 0.3 : pose.scissorOpen;
+    [openA, -openA].forEach(function (off) {
+      var a2 = hand.ang + 2.9 + off;
+      line(b, hand.hx, hand.hy,
+           hand.hx + Math.sin(a2) * 15.5, hand.hy + Math.cos(a2) * 15.5, C("#c3ccd0"), 2);
+      line(b, hand.hx, hand.hy,
+           hand.hx - Math.sin(a2) * 4.6, hand.hy - Math.cos(a2) * 4.6, C("#7e888d"), 1.6);
+    });
+    ellipse(b, hand.hx - 3.4, hand.hy - 4.4, 2.1, 2.7, C("#5d666c"));
+    ellipse(b, hand.hx + 3.4, hand.hy - 4.4, 2.1, 2.7, C("#5d666c"));
+    setPx(b, hand.hx, hand.hy, C("#e8f0f2"));
+  } else if (cfg.acc === "cane") {
+    line(b, hand.hx, hand.hy - 3, hand.hx + 1.6, 85, C("#4a3626"), 2.6);
+    line(b, hand.hx - 0.7, hand.hy - 3, hand.hx + 0.9, 85, C("#6b4e33"), 1.1);
+    ellipse(b, hand.hx, hand.hy - 3.6, 2.6, 2.2, C("#8a6a44"));
+  }
+}
+
+/* pose: {bob, lean, headDX, headDY, headTilt, armL, armR, bendL, bendR,
+          legSwing, skirtSway, mouthOpen, eyeWide, claw, scissorOpen,
+          hairSway}  angles in degrees from straight-down, + = outward */
+function buildHumanoid(cfg, pose) {
+  var b = makeBuf(SPR_W, SPR_H);
+  var P = cfg.pal;
+  var cx = SPR_W / 2;
+  var bob = pose.bob || 0, lean = (pose.lean || 0) + (cfg.body === "hunch" ? 3.4 : 0);
+  var scaleY = cfg.body === "doll" ? 0.8 : cfg.body === "boss" ? 1.02 : 1;
+  var shoulderY = (cfg.body === "hunch" ? 34 : 30) * scaleY + bob + (1 - scaleY) * 30;
+  var hipY = 52 * scaleY + bob * 0.5 + (1 - scaleY) * 34;
+  var headCY = shoulderY - (cfg.body === "hunch" ? 8.5 : 13.5);
+  var headCX = cx + lean * 1.5 + (pose.headDX || 0) +
+               (cfg.body === "hunch" ? 4.4 : 0);
+  headCY += pose.headDY || 0;
+  var armLen = cfg.body === "boss" ? 40 : cfg.body === "doll" ? 21 :
+               cfg.body === "hunch" ? 27 : 30;
+  var sw = cfg.body === "bulky" ? 15 : cfg.body === "doll" ? 10.5 :
+           cfg.body === "boss" ? 10 : 12;
+
+  drawHairBack(b, cfg, headCX, headCY - 11, pose.hairSway || 0);
+  // far arm (left) behind torso
+  drawArm(b, cfg, cx + lean - sw + 2.4, shoulderY + 2.4,
+          -(pose.armL === undefined ? 13 : pose.armL), -(pose.bendL || 7),
+          armLen, true, pose);
+  // legs / skirt
+  var dress = cfg.body === "dress" || cfg.body === "doll" || cfg.body === "hunch" ||
+              cfg.body === "boss";
+  if (dress) {
+    var hemY = cfg.body === "doll" ? 72 : cfg.body === "boss" ? 80 : 76;
+    drawLeg(b, cfg, cx - 4.6, hemY - 8, -(pose.legSwing || 0), true);
+    drawLeg(b, cfg, cx + 4.6, hemY - 8, (pose.legSwing || 0), false);
+    drawSkirt(b, cfg, cx, hipY - 3, hemY, pose.skirtSway || 0);
+  } else {
+    drawLeg(b, cfg, cx - 5.4, hipY, -(pose.legSwing || 0), true);
+    drawLeg(b, cfg, cx + 5.4, hipY, (pose.legSwing || 0), false);
+  }
+  drawTorso(b, cfg, cx, shoulderY, hipY, lean);
+  // near arm (right) in front
+  var hand = drawArm(b, cfg, cx + lean + sw - 2.4, shoulderY + 2.4,
+                     (pose.armR === undefined ? 13 : pose.armR),
+                     (pose.bendR || 7), armLen, false, pose);
+  drawAccessory(b, cfg, hand, pose);
+  drawHead(b, cfg, headCX, headCY, pose);
+  stains(b, cfg, cx, shoulderY + 4, dress ? 74 : 60, cfg.blood || 0);
+  if (cfg.wet) {
+    overlay(b, function (x, y) {
+      if (((x * 37 + y * 91) % 61) === 0) return C("#bfe0ea", 90);
+      return null;
+    });
+  }
+  outline(b, C("#05060a"));
+  rimLight(b, C("#aebfd0"), cfg.silhouette ? 0.05 : 0.34);
+  return b;
+}
+
+/* ---- beast: four-legged crawler ---- */
+function buildBeast(cfg, pose) {
+  var b = makeBuf(SPR_W, SPR_H);
+  var P = cfg.pal;
+  var bob = pose.bob || 0;
+  var bodyY = 58 + bob;
+  var sway = pose.skirtSway || 0;
+  // tail
+  var tw = Math.sin((pose.legSwing || 0) * 2.2) * 4;
+  line(b, 10, bodyY - 4, 3, bodyY - 16 + tw, shade(P.cloth, 0.7), 3.4);
+  line(b, 3, bodyY - 16 + tw, 5, bodyY - 24 + tw * 1.4, shade(P.cloth, 0.85), 2.4);
+  // far legs
+  function leg(hx, swing, far) {
+    var col = shade(P.cloth, far ? 0.5 : 0.85);
+    var fx = hx + swing * 6.4, fy = 85 - Math.max(0, swing) * 2;
+    var kx = hx + swing * 2.6 + 2.2, ky = (bodyY + 8 + fy) / 2;
+    line(b, hx, bodyY + 6, kx, ky, shade(col, 0.8), 5.4);
+    line(b, kx, ky, fx, fy - 1.6, col, 4);
+    for (var cI = -1; cI <= 1; cI++)
+      line(b, fx, fy - 1, fx + 3.4, fy - 0.4 + cI * 1.5, C("#cfc8b2"), 1.3);
+  }
+  var ls = pose.legSwing || 0;
+  leg(17, -ls, true); leg(39, ls, true);
+  // body: long hunched mass with spine ridge
+  ellipse(b, 27, bodyY, 19, 12.5, P.cloth);
+  poly(b, [[9, bodyY + 2], [16, bodyY - 13], [30, bodyY - 15.5],
+           [43, bodyY - 9], [46, bodyY + 4], [30, bodyY + 11], [14, bodyY + 10]],
+       P.cloth);
+  overlay(b, function (x, y) {
+    if (y > bodyY + 3) return shade(P.cloth, 0.58);
+    if (y > bodyY - 2) return shade(P.cloth, 0.8);
+    return null;
+  }, [7, bodyY - 17, 48, bodyY + 13]);
+  // spine bumps / exposed vertebrae
+  for (var vI = 0; vI < 6; vI++) {
+    var vx = 15 + vI * 4.6, vy = bodyY - 13.4 + Math.abs(vI - 2.4) * 1.15;
+    poly(b, [[vx - 1.8, vy + 2.6], [vx + 1.8, vy + 2.6], [vx, vy - 3.2]],
+         C("#c9bfa4"));
+  }
+  // ribs showing through
+  for (var rI = 0; rI < 4; rI++)
+    line(b, 24 + rI * 4.6, bodyY - 6, 26 + rI * 4.6, bodyY + 6,
+         shade(P.skin, 0.55), 1.5);
+  // near legs
+  leg(20, ls, false); leg(42, -ls, false);
+  // head: low, thrust forward; sniff pose lowers/raises it
+  var headDY = pose.headDY || 0, headDX = pose.headDX || 0;
+  var hx2 = 45 + headDX, hy2 = bodyY - 3 + headDY;
+  ellipse(b, hx2, hy2, 8.6, 7.4, shade(P.skin, 0.92));
+  poly(b, [[hx2 + 2, hy2 - 4.6], [hx2 + 10.6, hy2 + 0.6], [hx2 + 3, hy2 + 5.4]],
+       shade(P.skin, 0.82));
+  // ear
+  poly(b, [[hx2 - 5.4, hy2 - 5.4], [hx2 - 2.4, hy2 - 12.4], [hx2 + 0.6, hy2 - 5]],
+       shade(P.cloth, 0.75));
+  // mane strands
+  var r = rng(17);
+  for (var m = 0; m < 12; m++) {
+    var mx = hx2 - 8 + r() * 7, my2 = hy2 - 6 + r() * 4;
+    line(b, mx, my2, mx - 3 - r() * 4, my2 + 8 + r() * 8, shade(P.hair, 0.8), 1.7);
+  }
+  // eye: red dot in pit
+  ellipse(b, hx2 + 2.6, hy2 - 2.2, 2.3, 2.7, C("#0a0a0c"));
+  setPx(b, hx2 + 2.6, hy2 - 2.2, C("#ff2a1e"));
+  setPx(b, hx2 + 2.6, hy2 - 3.2, C("#ff2a1e"));
+  // jaw + fangs; mouthOpen = snarl
+  var open = pose.mouthOpen || 0;
+  poly(b, [[hx2 + 1, hy2 + 3.4], [hx2 + 10.4, hy2 + 1.8],
+           [hx2 + 9.4, hy2 + 5.6 + open * 4.4], [hx2 + 2.4, hy2 + 6.6 + open * 3]],
+       shade(P.skin, 0.66));
+  for (var fI = 0; fI < 4; fI++) {
+    var fx2 = hx2 + 4.4 + fI * 1.9;
+    poly(b, [[fx2, hy2 + 2.6], [fx2 + 1.5, hy2 + 2.6], [fx2 + 0.7, hy2 + 6 + open * 2]],
+         C("#ddd5bc"));
+    poly(b, [[fx2, hy2 + 5.4 + open * 4], [fx2 + 1.5, hy2 + 5.4 + open * 4],
+             [fx2 + 0.7, hy2 + 2.8 + open * 2.4]], C("#c9bfa4"));
+  }
+  setPx(b, hx2 + 10.2, hy2 + 0.4, C("#14100e"));
+  stains(b, cfg, 28, bodyY - 8, bodyY + 10, cfg.blood || 0);
+  outline(b, C("#05060a"));
+  rimLight(b, C("#aebfd0"), 0.3);
+  return b;
+}
+
+/* ---- floating eyeball ---- */
+function buildEye(cfg, pose) {
+  var b = makeBuf(SPR_W, SPR_H);
+  var cx = 28, cy = 34 + (pose.bob || 0), R = 19;
+  var open = pose.eyeOpen === undefined ? 1 : pose.eyeOpen;
+  var px = (pose.pupilX || 0) * 6.4, py = (pose.pupilY || 0) * 4.6;
+  // tendrils below
+  for (var i = 0; i < 7; i++) {
+    var fx = cx + (i - 3) * 4.6;
+    var sway = Math.sin((pose.hairSway || 0) * 2 + i * 1.35) * 4.4;
+    var len = 33 - Math.abs(i - 3) * 4.2;
+    line(b, fx, cy + R * 0.62, fx + sway * 0.5, cy + R * 0.62 + len * 0.55,
+         C("#6e3532"), 3.6 - Math.abs(i - 3) * 0.4);
+    line(b, fx + sway * 0.5, cy + R * 0.62 + len * 0.55, fx + sway,
+         cy + R * 0.62 + len, C("#4c2426"), 2.4 - Math.abs(i - 3) * 0.3);
+  }
+  // torn flesh ring
+  ellipse(b, cx, cy, R + 4.4, R + 4.4, C("#5e2f2e"));
+  ellipse(b, cx, cy, R + 2, R + 2, C("#7d403c"));
+  var r = rng(23);
+  for (var tI = 0; tI < 22; tI++) {
+    var a = r() * Math.PI * 2;
+    line(b, cx + Math.cos(a) * (R + 1), cy + Math.sin(a) * (R + 1),
+         cx + Math.cos(a) * (R + 5 + r() * 3.4), cy + Math.sin(a) * (R + 5 + r() * 3.4),
+         C("#4c2426"), 1.8);
+  }
+  // eyeball
+  ellipse(b, cx, cy, R, R, C("#d8cfba"));
+  overlay(b, function (x, y) {
+    var dx = x - cx, dy = y - cy, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > R + 1) return null;
+    if (d > R * 0.86) return C("#a98a76");
+    if (x > cx + R * 0.5) return C("#bfb198");
+    return null;
+  }, [cx - R - 2, cy - R - 2, cx + R + 2, cy + R + 2]);
+  // veins
+  var r2 = rng(41);
+  for (var vI = 0; vI < 30; vI++) {
+    var va = r2() * Math.PI * 2, vr = R * (0.52 + r2() * 0.34);
+    line(b, cx + Math.cos(va) * R * 0.98, cy + Math.sin(va) * R * 0.98,
+         cx + Math.cos(va + (r2() - 0.5) * 0.7) * vr,
+         cy + Math.sin(va + (r2() - 0.5) * 0.7) * vr,
+         C("#96201e", 190), 1.2);
+  }
+  // iris + pupil
+  var ix = cx + px, iy = cy + py, ir = 9.2;
+  ellipse(b, ix, iy, ir, ir, C("#4a2f18"));
+  ellipse(b, ix, iy, ir * 0.72, ir * 0.72, C("#5f3d1e"));
+  for (var sI = 0; sI < 24; sI++) {
+    var sa = sI / 24 * Math.PI * 2;
+    line(b, ix + Math.cos(sa) * ir * 0.4, iy + Math.sin(sa) * ir * 0.4,
+         ix + Math.cos(sa + 0.08) * ir * 0.96, iy + Math.sin(sa + 0.08) * ir * 0.96,
+         C("#2c1a0e"), 1);
+  }
+  var dil = 3.6 + (pose.mouthOpen || 0) * 2.8;
+  ellipse(b, ix, iy, dil, dil, C("#000000"));
+  ellipse(b, cx - 7.4, cy - 8.6, 3.4, 2.6, C("#ffffff", 200));
+  setPx(b, cx - 8.4, cy - 9.6, C("#ffffff"));
+  // eyelid for blink
+  if (open < 0.99) {
+    var lidY = cy - R + (1 - open) * R * 1.72;
+    for (var y = cy - R - 5; y < lidY; y++)
+      for (var x = cx - R - 5; x <= cx + R + 5; x++) {
+        var ddx = x - cx, ddy = y - cy;
+        var edge = lidY - Math.abs(ddx) * 0.34;
+        if (y < edge && ddx * ddx + ddy * ddy <= (R + 4.6) * (R + 4.6))
+          setPx(b, x, y, y > edge - 2.4 ? C("#8a4a42") : C("#63322f"));
+      }
+  }
+  outline(b, C("#05060a"));
+  rimLight(b, C("#cfe0ea"), 0.22);
+  return b;
+}
+
+/* ---- giant face (kao) ---- */
+function buildFace(cfg, pose) {
+  var b = makeBuf(SPR_W, SPR_H);
+  var P = cfg.pal;
+  var cx = 28 + (pose.headDX || 0), cy = 40 + (pose.bob || 0);
+  var rx = 17, ry = 21;
+  // hair mass framing
+  ellipse(b, cx, cy - 2, rx + 6.4, ry + 7, shade(P.hair, 0.78));
+  poly(b, [[cx - rx - 6, cy], [cx - rx - 3.4, cy + 34], [cx - rx + 3, cy + 30],
+           [cx - rx + 1, cy]], shade(P.hair, 0.7));
+  poly(b, [[cx + rx + 6, cy], [cx + rx + 3.4, cy + 34], [cx + rx - 3, cy + 30],
+           [cx + rx - 1, cy]], shade(P.hair, 0.6));
+  // face
+  ellipse(b, cx, cy, rx, ry, P.skin);
+  poly(b, [[cx - rx * 0.85, cy + ry * 0.3], [cx + rx * 0.85, cy + ry * 0.3],
+           [cx + rx * 0.36, cy + ry * 1.1], [cx - rx * 0.36, cy + ry * 1.1]], P.skin);
+  overlay(b, function (x, y) {
+    if (Math.abs(x - cx) > rx + 1 || y < cy - ry || y > cy + ry + 3) return null;
+    if (x > cx + rx * 0.45) return shade(P.skin, 0.66);
+    if (x > cx + rx * 0.16) return shade(P.skin, 0.84);
+    return null;
+  }, [cx - rx - 2, cy - ry - 1, cx + rx + 2, cy + ry + 4]);
+  // huge pit eyes
+  var tilt = pose.headTilt || 0;
+  [[-1, -tilt], [1, tilt]].forEach(function (s) {
+    var ex = cx + s[0] * rx * 0.42, ey = cy - 1 + s[1] * 2.6;
+    ellipse(b, ex, ey, 4.3, 5.8, C("#0a0a0c"));
+    if (pose.eyeWide) ellipse(b, ex, ey, 5.1, 7, C("#0a0a0c"));
+    setPx(b, ex, ey + 1.4, C("#e8e2d2"));
+  });
+  // brows raised in the middle (worried/dead)
+  line(b, cx - rx * 0.68, cy - 8.6 - tilt * 2.6, cx - 2.4, cy - 10.6 - tilt * 2.6, shade(P.skin, 0.5), 1.8);
+  line(b, cx + rx * 0.68, cy - 8.6 + tilt * 2.6, cx + 2.4, cy - 10.6 + tilt * 2.6, shade(P.skin, 0.5), 1.8);
+  setPx(b, cx, cy + ry * 0.3, shade(P.skin, 0.58));
+  setPx(b, cx - 1, cy + ry * 0.3 + 1.4, shade(P.skin, 0.66));
+  setPx(b, cx + 1, cy + ry * 0.3 + 1.4, shade(P.skin, 0.66));
+  // mouth: small, then opens into a dark hole
+  var open = pose.mouthOpen || 0, my = cy + ry * 0.6;
+  ellipse(b, cx, my, 3 + open * 4.6, 2 + open * 6.4, C("#0a0a0c"));
+  if (open > 0.35) ellipse(b, cx, my + 2.4, 2.4 + open * 3, 2.6, C("#4d0b09"));
+  // wet sheen + drips
+  overlay(b, function (x, y) {
+    if (((x * 41 + y * 97) % 67) === 0 && Math.abs(x - cx) < rx) return C("#cfe4ec", 90);
+    return null;
+  }, [cx - rx - 1, cy - ry, cx + rx + 1, cy + ry + 3]);
+  line(b, cx - rx * 0.42, cy + 5, cx - rx * 0.44, cy + 13, C("#7d1410"), 1.8);
+  // fringe: solid jagged mass
+  var kpts = [[cx - rx - 1, cy - ry + 1]];
+  for (var ki = 0; ki <= 14; ki++) {
+    var kt = ki / 14;
+    var kx = cx - rx - 1 + (rx * 2 + 2) * kt;
+    var kasym = 0.4 + 0.85 * Math.abs(kt - 0.36) * 1.5;
+    var kjag = (ki % 2 ? 0.5 : 1) * (0.78 + ((ki * 47) % 10) / 20);
+    kpts.push([kx, cy - ry + 3 + 13 * kasym * kjag]);
+  }
+  kpts.push([cx + rx + 1, cy - ry + 1]);
+  poly(b, kpts, shade(P.hair, 0.9));
+  ellipse(b, cx, cy - ry + 2.4, rx + 1.2, 6.4, shade(P.hair, 0.94));
+  outline(b, C("#05060a"));
+  rimLight(b, C("#aebfd0"), 0.3);
+  return b;
+}
+
+function buildSprite(cfg, pose) {
+  if (cfg.body === "crawl") return buildBeast(cfg, pose);
+  if (cfg.body === "eye") return buildEye(cfg, pose);
+  if (cfg.body === "face") return buildFace(cfg, pose);
+  return buildHumanoid(cfg, pose);
+}
+
+
+/* enemy visual configs */
+var VIS = {
+  onna:      { body: "dress", hair: "long", hairCover: 0.62, face: "pits", eyes: "pits", seed: 11,
+               pal: { skin: C("#cfc4b2"), hair: C("#17151c"), cloth: C("#b9b2a2"), accent: C("#3a3630") } },
+  killer:    { body: "bulky", hair: "none", face: "mask", eyes: "mask", acc: "knife", apron: true, blood: 3, seed: 21,
+               pal: { skin: C("#b8a894"), hair: C("#22201e"), cloth: C("#33383c"), accent: C("#17191c") } },
+  beast:     { body: "crawl", blood: 1, seed: 31,
+               pal: { skin: C("#8d7a68"), hair: C("#241c16"), cloth: C("#4c3f34"), accent: C("#2c231c") } },
+  doll:      { body: "doll", hair: "twin", face: "doll", eyes: "doll", bow: true, cracks: true, seed: 41,
+               pal: { skin: C("#e3d3c2"), hair: C("#4a2e1c"), cloth: C("#7d4a56"), accent: C("#a83a44") } },
+  houtai:    { body: "coat", hair: "none", face: "bandage", bandageBody: true, blood: 2, seed: 51,
+               pal: { skin: C("#b3a48c"), hair: C("#333"), cloth: C("#6e6350"), accent: C("#3a342a") } },
+  kuchisake: { body: "coat", hair: "long", hairCover: 0.3, face: "slit", eyes: "pits", acc: "scissors", seed: 61,
+               pal: { skin: C("#d3c2ae"), hair: C("#1d1611"), cloth: C("#5c4a3a"), accent: C("#2e241c") } },
+  rouba:     { body: "hunch", hair: "bun", face: "old", eyes: "pits", acc: "cane", seed: 71,
+               pal: { skin: C("#c2ab90"), hair: C("#8d8d90"), cloth: C("#4e4450"), accent: C("#241e28") } },
+  futago:    { body: "dress", hair: "long", hairCover: 0.5, face: "pits", eyes: "white", seed: 81,
+               pal: { skin: C("#c9bda9"), hair: C("#14121a"), cloth: C("#8d94a0"), accent: C("#2c3038") } },
+  suishi:    { body: "dress", hair: "long", hairCover: 0.72, face: "pits", eyes: "white", wet: true, seed: 91,
+               pal: { skin: C("#a8bfc0"), hair: C("#10181c"), cloth: C("#5d7278"), accent: C("#26343a") } },
+  chi:       { body: "doll", hair: "twin", face: "doll", eyes: "red", bow: true, cracks: true, blood: 7, bloodEye: true, acc: "claws", seed: 101,
+               pal: { skin: C("#dcc6b4"), hair: C("#2c1414"), cloth: C("#7d1f24"), accent: C("#4d0f13") } },
+  sakasa:    { body: "doll", hair: "bob", face: "doll", eyes: "doll", cracks: true, seed: 111,
+               pal: { skin: C("#d8c8ba"), hair: C("#3c2a20"), cloth: C("#54606e"), accent: C("#2c343e") } },
+  kage:      { body: "coat", hair: "messy", face: "pits", eyes: "white", silhouette: true, seed: 121,
+               pal: { skin: C("#101216"), hair: C("#0a0b0e"), cloth: C("#0d0f13"), accent: C("#05060a") } },
+  kao:       { body: "face", seed: 131,
+               pal: { skin: C("#c4b49c"), hair: C("#16121a"), cloth: C("#333"), accent: C("#222") } },
+  me:        { body: "eye", seed: 141,
+               pal: { skin: C("#d8cfba"), hair: C("#333"), cloth: C("#333"), accent: C("#222") } },
+  nameless:  { body: "boss", hair: "long", hairCover: 0.4, face: "grin", eyes: "white", extraEyes: true, blood: 2, seed: 151,
+               pal: { skin: C("#b9b0a0"), hair: C("#100e14"), cloth: C("#26222c"), accent: C("#100e14") } }
+};
+
+
+/* ============ pixel room + closet door ============ */
+function drawRoom(b, opt) {
+  opt = opt || {};
+  var W = b.w, H = b.h;
+  var horizon = Math.round(H * 0.63);
+  var wall = C("#2b323b"), wallD = C("#222931"), wallL = C("#343d47");
+  var floor = C("#3d3026"), floorD = C("#2e241c"), floorL = C("#4c3d2f");
+  // wall with vertical wallpaper stripes + damask dots
+  for (var y = 0; y < horizon; y++) for (var x = 0; x < W; x++) {
+    var stripe = Math.floor(x / 9) % 2 === 0;
+    var c = stripe ? wall : wallD;
+    if ((x % 18 === 4) && (y % 14 === 6)) c = wallL;
+    if ((x % 18 === 13) && (y % 14 === 13)) c = wallL;
+    // grime near floor / ceiling
+    if (y > horizon - 7) c = shade(c, 0.72);
+    if (y < 4) c = shade(c, 0.8);
+    setPx(b, x, y, c);
+  }
+  // picture rail + baseboard
+  rect(b, 0, Math.round(H * 0.055), W, 2, shade(wall, 0.62));
+  rect(b, 0, horizon - 5, W, 5, C("#1c2129"));
+  rect(b, 0, horizon - 5, W, 1, C("#39424e"));
+  // floor boards with perspective
+  for (var fy = horizon; fy < H; fy++) {
+    var t = (fy - horizon) / (H - horizon);
+    for (var fx = 0; fx < W; fx++) {
+      var board = Math.floor((fx - W / 2) / (10 + t * 26) + 40) % 2 === 0;
+      var c2 = board ? floor : floorD;
+      if (((fx * 31 + fy * 57) % 89) === 0) c2 = floorL;
+      setPx(b, fx, fy, shade(c2, 0.55 + t * 0.62));
+    }
+  }
+  // horizontal board seams, spacing grows toward viewer
+  var seamY = horizon + 3, gap = 3;
+  while (seamY < H) {
+    rect(b, 0, seamY, W, 1, C("#1d1611"));
+    seamY += gap; gap = Math.round(gap * 1.42) + 1;
+  }
+  // rug
+  ellipse(b, W * 0.52, H * 0.885, W * 0.34, H * 0.085, C("#43303a"));
+  ellipse(b, W * 0.52, H * 0.885, W * 0.3, H * 0.07, C("#513a44"));
+  ellipse(b, W * 0.52, H * 0.885, W * 0.2, H * 0.042, C("#43303a"));
+
+  /* window, left: moon, curtains, light shaft */
+  var wx = Math.round(W * 0.07), wy = Math.round(H * 0.09);
+  var ww = Math.round(W * 0.27), wh = Math.round(H * 0.4);
+  rect(b, wx - 3, wy - 3, ww + 6, wh + 6, C("#171c22"));
+  rect(b, wx, wy, ww, wh, C("#0d1622"));
+  // night sky gradient + stars
+  for (var sy = 0; sy < wh; sy++) for (var sx = 0; sx < ww; sx++) {
+    var st = sy / wh;
+    setPx(b, wx + sx, wy + sy, mix(C("#16233a"), C("#0a111e"), st));
+    if (((sx * 53 + sy * 97) % 131) === 0) setPx(b, wx + sx, wy + sy, C("#c8d4de"));
+  }
+  // moon with crater shading, partly behind curtain
+  var mx = wx + ww * 0.68, my = wy + wh * 0.24, mr = ww * 0.21;
+  ellipse(b, mx, my, mr + 3.4, mr + 3.4, C("#9fb4c4", 46));
+  ellipse(b, mx, my, mr, mr, C("#dfe7ec"));
+  ellipse(b, mx - mr * 0.34, my - mr * 0.2, mr * 0.3, mr * 0.24, C("#bcc9d2"));
+  ellipse(b, mx + mr * 0.3, my + mr * 0.36, mr * 0.24, mr * 0.2, C("#c3d0d9"));
+  ellipse(b, mx + mr * 0.52, my - mr * 0.44, mr * 0.16, mr * 0.13, C("#bcc9d2"));
+  // distant rooftops silhouette
+  poly(b, [[wx, wy + wh], [wx, wy + wh * 0.82], [wx + ww * 0.3, wy + wh * 0.74],
+           [wx + ww * 0.52, wy + wh * 0.84], [wx + ww * 0.78, wy + wh * 0.76],
+           [wx + ww, wy + wh * 0.86], [wx + ww, wy + wh]], C("#070c14"));
+  // frame cross bars
+  rect(b, wx + ww / 2 - 1, wy, 2.4, wh, C("#171c22"));
+  rect(b, wx, wy + wh * 0.46, ww, 2.4, C("#171c22"));
+  rect(b, wx - 3, wy - 3, ww + 6, 2, C("#2c343e"));
+  // curtains: heavy folds both sides
+  function curtain(cx0, dir) {
+    for (var i = 0; i < 9; i++) {
+      var fx2 = cx0 + dir * i * 1.7;
+      var topY2 = wy - 5, botY2 = wy + wh + 9 - i * 0.8;
+      line(b, fx2, topY2, fx2 + dir * 2.6, botY2,
+           i % 2 ? C("#3d2b30") : C("#553a40"), 2.6);
+    }
+  }
+  curtain(wx - 4, 1); curtain(wx + ww + 4, -1);
+  rect(b, wx - 7, wy - 7, ww + 14, 2.6, C("#241a1c"));
+  // moonlight shaft across floor (dithered)
+  var shaft = [[wx + 4, wy + wh], [wx + ww - 2, wy + wh],
+               [W * 0.62, H * 0.97], [W * 0.3, H * 0.97]];
+  var shaftBuf = makeBuf(W, H);
+  poly(shaftBuf, shaft, C("#b9cddc", 255));
+  for (var ly = 0; ly < H; ly++) for (var lx = 0; lx < W; lx++) {
+    if (getA(shaftBuf, lx, ly) === 0) continue;
+    var lt = (ly - (wy + wh)) / Math.max(1, H - wy - wh);
+    var dens = 0.34 * (1 - lt * 0.55);
+    if (((lx * 7 + ly * 13) % 16) / 16 < dens)
+      setPx(b, lx, ly, C("#a9c2d4", 66));
+  }
+
+  /* crooked portrait, right wall */
+  var px0 = Math.round(W * 0.7), py0 = Math.round(H * 0.11);
+  var pw = Math.round(W * 0.19), ph = Math.round(H * 0.27);
+  for (var ry = 0; ry < ph + 6; ry++) {
+    var tiltOff = Math.round((ry / (ph + 6)) * 3.2);
+    rect(b, px0 - 3 + tiltOff, py0 - 3 + ry, pw + 6, 1, C("#4a3a26"));
+  }
+  for (var iy = 0; iy < ph; iy++) {
+    var io = Math.round(((iy + 3) / (ph + 6)) * 3.2);
+    rect(b, px0 + io, py0 + iy, pw, 1, C("#1a1e26"));
+  }
+  // the sitter: pale oval face, dark dress, eyes that are too dark
+  var pcx = px0 + pw / 2 + 1.6, pcy = py0 + ph * 0.36;
+  ellipse(b, pcx, pcy + ph * 0.34, pw * 0.34, ph * 0.3, C("#23202c"));
+  ellipse(b, pcx, pcy, pw * 0.2, ph * 0.19, C("#9d9484"));
+  ellipse(b, pcx, pcy - ph * 0.1, pw * 0.23, ph * 0.13, C("#17141c"));
+  setPx(b, pcx - pw * 0.08, pcy, C("#05060a")); setPx(b, pcx - pw * 0.08, pcy + 1, C("#05060a"));
+  setPx(b, pcx + pw * 0.08, pcy, C("#05060a")); setPx(b, pcx + pw * 0.08, pcy + 1, C("#05060a"));
+  rect(b, pcx - 2, pcy + ph * 0.1, 4.4, 1.4, C("#4d2c2c"));
+
+  /* bed, right foreground silhouette */
+  var bx = Math.round(W * 0.63), by = Math.round(H * 0.585);
+  var bw = Math.round(W * 0.4), bh = Math.round(H * 0.2);
+  rect(b, bx, by, 5, bh + H * 0.06, C("#241c20"));            // headboard post
+  ellipse(b, bx + 2.4, by - 1, 3.4, 3.4, C("#32262c"));
+  rect(b, bx + 4, by + 3, bw * 0.24, bh * 0.62, C("#2c2228")); // headboard panel
+  poly(b, [[bx + 3, by + bh * 0.52], [bx + bw, by + bh * 0.66],
+           [bx + bw, by + bh], [bx + 3, by + bh * 0.94]], C("#3a3340")); // mattress
+  poly(b, [[bx + bw * 0.3, by + bh * 0.56], [bx + bw, by + bh * 0.66],
+           [bx + bw, by + bh], [bx + bw * 0.3, by + bh * 0.97]], C("#4c3f4a")); // blanket
+  for (var bf = 0; bf < 4; bf++)
+    line(b, bx + bw * (0.42 + bf * 0.14), by + bh * 0.6,
+         bx + bw * (0.42 + bf * 0.14), by + bh * 0.98, C("#3a2f38"), 1.6);
+  ellipse(b, bx + bw * 0.17, by + bh * 0.54, bw * 0.13, bh * 0.13, C("#8d867c")); // pillow
+  ellipse(b, bx + bw * 0.17, by + bh * 0.54, bw * 0.1, bh * 0.09, C("#a39b8e"));
+  rect(b, bx + 3, by + bh * 0.94, bw - 3, 3.4, C("#1e181e")); // bed base shadow
+
+  /* small dresser / nightstand left of bed with a dead lamp */
+  var nx = Math.round(W * 0.545), ny = Math.round(H * 0.66);
+  rect(b, nx, ny, W * 0.075, H * 0.13, C("#2e2622"));
+  rect(b, nx - 1.4, ny - 2, W * 0.075 + 3, 2.6, C("#3d322b"));
+  rect(b, nx + 2, ny + 4, W * 0.075 - 4, 2, C("#1e1815"));
+  setPx(b, nx + W * 0.037, ny + 8, C("#6b5a44"));
+  line(b, nx + W * 0.037, ny - 2, nx + W * 0.037, ny - H * 0.055, C("#241e1a"), 2);
+  poly(b, [[nx + W * 0.037 - 6.4, ny - H * 0.055], [nx + W * 0.037 + 6.4, ny - H * 0.055],
+           [nx + W * 0.037 + 4, ny - H * 0.095], [nx + W * 0.037 - 4, ny - H * 0.095]],
+       C("#574a3e"));
+
+  // wall cracks + stains
+  var r = rng(99);
+  for (var ci = 0; ci < 5; ci++) {
+    var cx0 = r() * W, cy0 = r() * horizon * 0.6;
+    for (var seg = 0; seg < 5; seg++) {
+      var cx1 = cx0 + (r() - 0.5) * 7, cy1 = cy0 + 4 + r() * 6;
+      line(b, cx0, cy0, cx1, cy1, C("#171d24"), 1);
+      cx0 = cx1; cy0 = cy1;
+    }
+  }
+  dither(b, W * 0.44, H * 0.16, W * 0.12, H * 0.2, C("#1a2029", 130), 0.3);
+  dither(b, W * 0.86, H * 0.44, W * 0.11, H * 0.16, C("#1a2029", 120), 0.28);
+  return b;
+}
+
+/* closet door foreground: stiles + slats + center seam.
+   Static woodwork is cached in a layer; only the seam light,
+   knob and scratch marks are drawn per frame.
+   opt: {dx, dy, seamOpen 0..1, scratch 0..1, knobTurn 0..1} */
+var doorCache = null, doorCacheKey = "";
+function buildDoorLayer(W, H) {
+  var PAD = 8;
+  var b = makeBuf(W + PAD * 2, H + PAD * 2);
+  var wood = C("#241b16"), woodL = C("#382a20"), woodD = C("#150f0c");
+  var grain = C("#2e211a");
+  function woodRect(x, y, w, h, base) {
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+      var c = base;
+      if (((x + i) * 17 + (y + j) * 41) % 53 === 0) c = grain;
+      if (((x + i) * 29 + (y + j) * 7) % 71 === 0) c = woodD;
+      setPx(b, x + i + PAD, y + j + PAD, c);
+    }
+  }
+  var stileW = Math.max(9, Math.round(W * 0.075));
+  var unit = Math.max(15, Math.round(H * 0.115));
+  var slatH = Math.max(4, Math.round(unit * 0.3));
+  for (var y = -unit; y < H + unit; y += unit) {
+    woodRect(0, y, W, slatH, wood);
+    rect(b, PAD, y + PAD, W, 1.6, woodL);
+    rect(b, PAD, y + slatH - 2 + PAD, W, 2, woodD);
+    for (var gx = 0; gx < W; gx++)
+      if ((gx + y) % 3 !== 0) setPx(b, gx + PAD, y + slatH + PAD, C("#000000", 120));
+  }
+  woodRect(0, -4, stileW, H + 8, shade(wood, 0.82));
+  woodRect(W - stileW, -4, stileW, H + 8, shade(wood, 0.82));
+  rect(b, stileW - 1.6 + PAD, PAD, 1.6, H, woodL);
+  rect(b, W - stileW + PAD, PAD, 1.6, H, woodD);
+  woodRect(0, -4, W, Math.round(H * 0.045) + 4, shade(wood, 0.9));
+  woodRect(0, H - Math.round(H * 0.05), W, Math.round(H * 0.05) + 4, shade(wood, 0.9));
+  rect(b, PAD, Math.round(H * 0.045) + PAD, W, 1.6, woodD);
+  // center seam (closed state; opening drawn dynamically)
+  var cxm = W / 2;
+  rect(b, cxm - 1.3 + PAD, PAD, 2.6, H, C("#070505"));
+  rect(b, cxm - 2.9 + PAD, PAD, 1.6, H, woodL);
+  rect(b, cxm + 1.3 + PAD, PAD, 1.6, H, woodD);
+  return b;
+}
+function drawDoor(b, opt) {
+  opt = opt || {};
+  var W = b.w, H = b.h;
+  var dx = Math.round(opt.dx || 0), dy = Math.round(opt.dy || 0);
+  var key = W + "x" + H;
+  if (!doorCache || doorCacheKey !== key) {
+    doorCache = buildDoorLayer(W, H);
+    doorCacheKey = key;
+  }
+  blit(b, doorCache, dx - 8, dy - 8, 1, false, false, 1, null);
+  var cxm = W / 2;
+  // seam opening with light spilling through
+  if (opt.seamOpen > 0.02) {
+    var seamW = 2.6 + opt.seamOpen * W * 0.045;
+    rect(b, cxm - seamW / 2 + dx, dy, seamW, H, C("#070505"));
+    var lw = seamW * (0.4 + opt.seamOpen * 0.6);
+    for (var ly = 0; ly < H; ly++)
+      for (var lx = -lw; lx <= lw; lx++) {
+        var lt = 1 - Math.abs(lx) / lw;
+        if (((lx * 7 + ly * 11) % 8) / 8 < lt)
+          setPx(b, cxm + lx + dx, ly + dy,
+                C("#c4d6e4", Math.round(105 * lt * opt.seamOpen)));
+      }
+    rect(b, cxm - seamW / 2 - 1.6 + dx, dy, 1.6, H, C("#382a20"));
+    rect(b, cxm + seamW / 2 + dx, dy, 1.6, H, C("#150f0c"));
+  }
+  // knob + keyhole (right door), turns during pry
+  var kx = cxm + W * 0.055 + dx, ky = H * 0.56 + dy;
+  var turn = (opt.knobTurn || 0) * 0.9;
+  ellipse(b, kx, ky, 4.6, 4.6, C("#171310"));
+  ellipse(b, kx, ky, 3.6, 3.6, C("#57462e"));
+  ellipse(b, kx - 1.2, ky - 1.4, 1.7, 1.7, C("#8a7148"));
+  line(b, kx, ky, kx + Math.sin(turn) * 3.4, ky + Math.cos(turn) * 3.4, C("#241b12"), 1.6);
+  ellipse(b, kx, ky + 8.6, 1.7, 2.3, C("#0a0806"));
+  rect(b, kx - 0.8, ky + 9.6, 1.8, 3.2, C("#0a0806"));
+  // scratch marks gouged into the wood
+  if (opt.scratch > 0.02) {
+    var a = Math.round(165 * opt.scratch);
+    var sx0 = W * (opt.scratchX === undefined ? 0.4 : opt.scratchX);
+    for (var si = 0; si < 4; si++) {
+      var off = si * W * 0.045;
+      line(b, sx0 + off + dx, H * 0.2 + dy, sx0 + off - W * 0.016 + dx,
+           H * 0.4 + dy, C("#d8c9ae", a), 1.7);
+      line(b, sx0 + off - W * 0.016 + dx, H * 0.4 + dy, sx0 + off - W * 0.034 + dx,
+           H * 0.58 + dy, C("#d8c9ae", a), 1.5);
+      line(b, sx0 + off + 1.4 + dx, H * 0.2 + dy, sx0 + off - W * 0.02 + 1.4 + dx,
+           H * 0.58 + dy, C("#0d0906", a), 1.1);
+    }
+  }
+}
+
+/* mood post-process: darkness vignette, flicker, dawn, danger tint.
+   Vignette/distance maps are cached per size; all steps quantized. */
+var moodCache = null, moodCacheKey = "";
+function applyMood(b, opt) {
+  opt = opt || {};
+  var W = b.w, H = b.h;
+  var key = W + "x" + H;
+  if (!moodCache || moodCacheKey !== key) {
+    var vig = new Float32Array(W * H), dist = new Float32Array(W * H);
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var nx = (x / W - 0.5) * 2, ny = (y / H - 0.46) * 2;
+      var d = Math.sqrt(nx * nx * 0.82 + ny * ny);
+      var v = 1 - Math.max(0, d - 0.74) * 0.72;
+      vig[y * W + x] = Math.round(v * 7) / 7;
+      dist[y * W + x] = d;
+    }
+    moodCache = { vig: vig, dist: dist };
+    moodCacheKey = key;
+  }
+  var flick = opt.flicker || 0, dawn = opt.dawn || 0;
+  var danger = opt.danger || 0, lowAir = opt.lowAir || 0;
+  var vig = moodCache.vig, dist = moodCache.dist, dd = b.d;
+  var flickF = 1 - flick * 0.62;
+  var n = W * H;
+  if (!dawn && !danger && !lowAir) {
+    for (var i = 0; i < n; i++) {
+      var f = vig[i] * flickF, j = i * 4;
+      dd[j] *= f; dd[j + 1] *= f; dd[j + 2] *= f;
+    }
+    return;
+  }
+  for (var i2 = 0; i2 < n; i2++) {
+    var d2 = dist[i2];
+    var f2 = vig[i2] * flickF * (1 - lowAir * Math.max(0, d2 - 0.4) * 0.8);
+    var j2 = i2 * 4;
+    var r = dd[j2] * f2, g = dd[j2 + 1] * f2, bl = dd[j2 + 2] * f2;
+    if (dawn > 0) {
+      var yy = Math.floor(i2 / W);
+      var warm = dawn * (0.35 + 0.65 * (1 - yy / H));
+      r += (255 - r) * warm * 0.42;
+      g += (214 - g) * warm * 0.34;
+      bl += (160 - bl) * warm * 0.2;
+    }
+    if (danger > 0 && d2 > 0.78) {
+      var dk = Math.min(1, (d2 - 0.78) * 3.2) * danger;
+      r += (104 - r) * dk * 0.4; g *= 1 - dk * 0.5; bl *= 1 - dk * 0.5;
+    }
+    dd[j2] = r; dd[j2 + 1] = g; dd[j2 + 2] = bl;
+  }
+}
+
+function grainPass(b, seed, amount) {
+  var r = rng(seed * 7919 + 13);
+  var n = Math.round(b.w * b.h * amount);
+  for (var i = 0; i < n; i++) {
+    var x = Math.floor(r() * b.w), y = Math.floor(r() * b.h);
+    var idx = (y * b.w + x) * 4;
+    var v = r() > 0.5 ? 26 : -22;
+    b.d[idx] += v; b.d[idx + 1] += v; b.d[idx + 2] += v;
+  }
+}
+
+
+  /* ---------------- Game state ---------------- */
+  var state = "title"; // title | playing | caught | cleared
+  var lineup = [], round = 0, phaseIdx = 0, phaseTime = 0, gameTime = 0;
+  var air = 100, danger = 0, peakDanger = 0, gasps = 0;
+  var holding = false, gaspLock = 0;
+  var proximity = 0, figX = -30, sniffActive = false, prevSniff = false;
+  var lastStep = -1, eyeOpen = 1, prevBlinkCycle = 0;
+  var seen = {};
+  var lastTs = 0, heartTimer = 0, stepTimer = 0, creakTimer = 5,
+      voiceTimer = 2, flickerUntil = 0, blackoutUntil = 0, dripTimer = 0.4;
+  var doorShake = 0, scratchOpacity = 0, scratchX = 0.4, seamOpen = 0;
+  var lungePulse = 0, squashPulse = 0;
+  var phaseEvents = [], eventIdx = 0, lastKnockAt = -10, knockCount = 0;
+  var scareStart = 0, dawnStart = 0, caughtEnemy = null;
+  var dispX = -30, dispProx = 0, lastFrameStep = -1;
+
+  function enemy() { return lineup[round]; }
+  function phase() { return enemy().phases[phaseIdx]; }
+  function hourMult() { return [0.92, 1.0, 1.08, 1.16, 1.24][round] || 1; }
+  function seenCount() { return Object.keys(seen).length; }
+  function setCaption(text, warn) {
+    caption.textContent = text;
+    caption.className = "caption" + (warn ? " warn" : "");
+  }
+
+  /* roster with dot-sprite previews; unseen ones stay in shadow */
+  var rosterCanvases = {};
+  function drawRosterSprite(e) {
+    var cv = rosterCanvases[e.id];
+    if (!cv) return;
+    var spr = buildSprite(VIS[e.id], { headTilt: 0.5, mouthOpen: 0.35 });
+    var buf = makeBuf(SPR_W, SPR_H);
+    var dim = seen[e.id] ? 1 : 0.3;
+    blit(buf, spr, 0, 0, 1, false, !!e.flip, 1, [dim, dim, dim * 1.12]);
+    var ctx = cv.getContext("2d");
+    var img = ctx.createImageData(SPR_W, SPR_H);
+    img.data.set(buf.d);
+    ctx.putImageData(img, 0, 0);
+  }
+  function updateRoster() {
+    var ul = $("roster");
+    ul.innerHTML = "";
+    ALL.forEach(function (e) {
+      var li = document.createElement("li");
+      if (e.boss) li.className = "boss";
+      if (seen[e.id]) li.className += " seen";
+      var cv = document.createElement("canvas");
+      cv.width = SPR_W; cv.height = SPR_H;
+      cv.setAttribute("aria-hidden", "true");
+      rosterCanvases[e.id] = cv;
+      li.appendChild(cv);
+      var tx = document.createElement("span");
+      var nm = document.createElement("span");
+      nm.className = "nm";
+      nm.textContent = (e.boss ? "5時　" : "") + e.name;
+      tx.appendChild(nm);
+      tx.appendChild(document.createTextNode(e.trait));
+      li.appendChild(tx);
+      ul.appendChild(li);
+      drawRosterSprite(e);
+    });
+    $("rosterTitle").textContent = seenCount() > 0
+      ? "遭遇済み " + seenCount() + " / " + ALL.length + "種"
+      : "今夜、来るかもしれないもの（全" + ALL.length + "種）";
+  }
+
+  var KNOCK_PATTERNS = [
+    [0.2, 0.6, 1.0, 1.75, 2.12],
+    [0.2, 0.46, 0.72, 0.98, 1.85, 2.28],
+    [0.32, 1.05, 1.3, 1.56, 2.25],
+    [0.2, 0.85, 1.1, 1.95, 2.2, 2.45]
+  ];
+  function doKnock(intensity, style) {
+    knockSound(intensity, style);
+    doorShake = Math.max(doorShake, (style === "cane" ? 2.2 : 4.2) * intensity);
+    lungePulse = Math.max(lungePulse, 0.8 * intensity);
+    lastKnockAt = gameTime;
+    knockCount++;
+    spawnDust(7, intensity);
+    if (navigator.vibrate && !reduceMotion) navigator.vibrate(22);
+  }
+  function doScratchStroke() {
+    scratchSound();
+    scratchOpacity = 0.92;
+    scratchX = 0.3 + Math.random() * 0.34;
+    doorShake = Math.max(doorShake, 2.2);
+    spawnDust(5, 0.7);
+    if (navigator.vibrate && !reduceMotion) navigator.vibrate(16);
+  }
+  function doSlam() {
+    slamSound();
+    doorShake = 7;
+    lungePulse = 1.5;
+    squashPulse = 1;
+    blackoutUntil = performance.now() + 130;
+    spawnDust(26, 1.6);
+    scene.classList.remove("shake"); void scene.offsetWidth;
+    if (!reduceMotion) scene.classList.add("shake");
+    if (navigator.vibrate && !reduceMotion) navigator.vibrate([60, 30, 90]);
+    if (!holding) danger = Math.min(100, danger + 16);
+  }
+
+  function onPhaseStart(ph, prevType) {
+    var e = enemy();
+    prevSniff = false; lastStep = -1; prevBlinkCycle = 0;
+    phaseEvents = []; eventIdx = 0;
+    var warn = ["listen","knock","scratch","peer","pry","sniff","blink","slam"]
+      .indexOf(ph.t) >= 0;
+    var text = e[ph.t] || "";
+    if ((ph.t === "listen" || ph.t === "peer") &&
+        (prevType === "fake" || prevType === "vanish" || prevType === "slam")) {
+      text = e.back || text;
+    }
+    if (ph.t === "approach" || ph.t === "burst" || ph.t === "steps" ||
+        ph.t === "blackout") text = e.approach;
+    setCaption(text, warn);
+    if (ph.t === "knock") {
+      var pat = KNOCK_PATTERNS[Math.floor(Math.random() * KNOCK_PATTERNS.length)];
+      var style = ph.style || "wood";
+      pat.forEach(function (at, i) {
+        phaseEvents.push({ at: at, kind: "knock", style: style,
+          intensity: 0.75 + (i / pat.length) * 0.55 });
+      });
+    } else if (ph.t === "scratch") {
+      [0.12, 0.78, 1.44].forEach(function (at) {
+        phaseEvents.push({ at: at, kind: "scratch" });
+      });
+    } else if (ph.t === "pry") {
+      [0.15, 0.95, 1.75].forEach(function (at) {
+        phaseEvents.push({ at: at, kind: "rattle" });
+      });
+    } else if (ph.t === "slam") {
+      doSlam();
+    } else if (ph.t === "vanish") {
+      blackoutUntil = performance.now() + 170;
+      voiceSound(e);
+    } else if (ph.t === "listen" && prevType === "vanish") {
+      blackoutUntil = performance.now() + 130;
+      voiceSound(e);
+      lungePulse = Math.max(lungePulse, 0.7);
+    } else if (ph.t === "peer") {
+      wetBreath();
+      if (prevType === "vanish" || prevType === "calm") {
+        blackoutUntil = performance.now() + 110;
+      }
+      lungePulse = Math.max(lungePulse, 0.55);
+    } else if (ph.t === "calm") {
+      if (e.gait === "steps" || e.gait === "ceiling") musicBox();
+      else if (e.id === "kage") droneSound();
+      else if (e.id === "me" || e.id === "kao") wetBreath();
+      else if (e.id === "suishi") { dripSound(); setTimeout(dripSound, 420); }
+      else if (e.id === "kuchisake") scissorsSound();
+      else if (e.id === "rouba") knockSound(0.35, "cane");
+    } else if (ph.t === "approach" || ph.t === "burst" || ph.t === "blackout") {
+      voiceSound(e);
+    } else if (ph.t === "listen") {
+      creak();
+      voiceSound(e);
+    } else if (ph.t === "sniff") {
+      if (e.voice === "growl") growl();
+    } else if (ph.t === "blink") {
+      squelchSound();
+    }
+    voiceTimer = 1.6 + Math.random() * 1.4;
+  }
+
+  function startRound(r) {
+    round = r; phaseIdx = 0; phaseTime = 0;
+    proximity = 0; figX = -30; dispX = -30; dispProx = 0;
+    seamOpen = 0; scratchOpacity = 0;
+    clockEl.textContent = (1 + r) + ":00";
+    whoLabel.textContent = "— " + enemy().name + (enemy().boss ? "（ラスボス）" : "");
+    seen[enemy().id] = true;
+    onPhaseStart(phase(), null);
+  }
+  function startGame() {
+    initAudio();
+    var pool = POOL.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    lineup = pool.slice(0, 4).concat([BOSS]);
+    air = 100; danger = 0; peakDanger = 0; gasps = 0;
+    holding = false; gaspLock = 0; gameTime = 0;
+    particles = [];
+    state = "playing";
+    scene.classList.remove("shake");
+    titleOverlay.hidden = true;
+    resultOverlay.hidden = true;
+    holdBtn.disabled = false;
+    startRound(0);
+  }
+  function lineupNames(upto) {
+    return lineup.slice(0, upto + 1).map(function (e) { return e.name; }).join("、");
+  }
+  function endCaught() {
+    state = "caught";
+    holding = false;
+    holdBtn.classList.remove("held");
+    var e = enemy(), r = round;
+    caughtEnemy = e;
+    scareStart = performance.now();
+    sting(e);
+    if (navigator.vibrate) navigator.vibrate([90, 40, 180]);
+    if (!reduceMotion) scene.classList.add("shake");
+    setCaption("", false);
+    setTimeout(function () {
+      scene.classList.remove("shake");
+      $("resultTitle").textContent = "見つかった";
+      $("resultEn").textContent = "IT FOUND YOU";
+      $("grade").hidden = true;
+      $("resultText").textContent = e.caught;
+      $("resultStats").innerHTML =
+        "到達時刻　深夜 " + (1 + r) + "時台 — " + e.name + "<br>" +
+        "今夜出会ったもの　" + lineupNames(r) + "<br>" +
+        "遭遇済み　" + seenCount() + " / " + ALL.length + "種";
+      resultOverlay.hidden = false;
+      updateRoster();
+    }, 1550);
+  }
+  function endCleared() {
+    state = "cleared";
+    holding = false;
+    holdBtn.classList.remove("held");
+    dawnStart = performance.now();
+    clockEl.textContent = "6:00";
+    whoLabel.textContent = "— 朝";
+    setCaption("朝だ。生きてる。", false);
+    dawnChord();
+    var grade = peakDanger < 25 ? "S" : peakDanger < 50 ? "A" : peakDanger < 75 ? "B" : "C";
+    var word = { S: "息の達人。どれも最後まで気づかなかった。",
+                 A: "見事にやり過ごした。",
+                 B: "危ない場面もあったが、朝を迎えた。",
+                 C: "紙一重だった。もう二度と隠れたくない。" }[grade];
+    setTimeout(function () {
+      $("resultTitle").textContent = "夜明け";
+      $("resultEn").textContent = "YOU SURVIVED THE NIGHT";
+      var g = $("grade"); g.textContent = grade; g.hidden = false;
+      $("resultText").textContent = word;
+      $("resultStats").innerHTML =
+        "最大の気づかれ度　" + Math.round(peakDanger) + "％<br>" +
+        "むせた回数　" + gasps + "回<br>" +
+        "今夜出会ったもの　" + lineupNames(4) + "<br>" +
+        "遭遇済み　" + seenCount() + " / " + ALL.length + "種";
+      resultOverlay.hidden = false;
+      updateRoster();
+    }, 1850);
+  }
+
+  /* ---------------- Movement patterns ---------------- */
+  function burstEase(k) {
+    var seg = Math.min(2, Math.floor(k * 3));
+    var f = k * 3 - seg;
+    var move = Math.min(1, f / 0.45);
+    move = move * move * (3 - 2 * move);
+    return (seg + move) / 3;
+  }
+  function positionFor(ph, k, e) {
+    switch (ph.t) {
+      case "approach": return [k, -25 + k * 75];
+      case "burst": { var p = burstEase(k); return [p, -25 + p * 75]; }
+      case "steps": {
+        var n = e.stepCount || 4;
+        var step = Math.min(n - 1, Math.floor(k * n));
+        return [step / (n - 1), -30 + (step / (n - 1)) * 80];
+      }
+      case "blackout": {
+        var s2 = Math.min(3, Math.floor(k * 4));
+        return [s2 / 3, -18 + (s2 / 3) * 68];
+      }
+      case "patrol": {
+        var x = 50 + Math.sin(k * Math.PI * 3) * 40;
+        return [1 - Math.abs(x - 50) / 40 * 0.65, x];
+      }
+      case "fake": {
+        var s = Math.sin(k * Math.PI);
+        if (e.twin) return [0.92, 50];
+        return [1 - s * 0.6, 50 + s * 30];
+      }
+      case "vanish": return [0.25, 50];
+      case "leave": return [1 - k, 50 + k * 85];
+      case "calm": return [0, -30];
+      default: return [1, 50];
+    }
+  }
+  function isMoving(t) {
+    return ["approach","burst","patrol","leave","fake"].indexOf(t) >= 0;
+  }
+
+  /* ---------------- Dot animation: pose per frame step ----------------
+     Everything is quantized to ~9fps frames: limbs, head, position.
+     No smooth sliding — it moves like a sprite, frame by frame.     */
+  var WALK_LEG = [1, 0.15, -1, -0.15];
+  var WALK_BOB = [-1, 1, -1, 1];
+  var FLOAT_BOB = [0, -1, -2, -1, 0, 1, 2, 1];
+  var SWAY8 = [0, 1, 2, 1, 0, -1, -2, -1];
+  function hash01(n) {
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function poseFor(e, ph, fs, k) {
+    var vis = VIS[e.id];
+    var pose = {};
+    var moving = isMoving(ph.t);
+    var close = ["listen","peer","knock","scratch","blink","pry","sniff"]
+      .indexOf(ph.t) >= 0;
+    var breathe = (fs >> 2) % 2;
+    pose.bob = breathe;
+    pose.armL = 13; pose.armR = 13; pose.bendL = 7; pose.bendR = 7;
+    pose.mouthOpen = close ? 0.3 + danger / 220 : 0.08;
+    pose.eyeWide = ph.t === "peer";
+    pose.claw = close;
+    pose.scissorOpen = 0.12 + (fs % 2) * 0.34;
+    if (e.gait === "steps" || e.gait === "ceiling") {
+      var bucket = Math.floor(fs / 5);
+      pose.headTilt = [-1, -0.4, 0.5, 1][Math.floor(hash01(bucket + vis.seed) * 4)] *
+                      (close ? 1 : 0.55);
+      pose.headDX = pose.headTilt * 2.6;
+    } else {
+      pose.headTilt = (e.tilt || 0) * (close ? 0.62 : 0.3) +
+                      SWAY8[fs % 8] * 0.05;
+      pose.headDX = SWAY8[fs % 8] * 0.55;
+    }
+    if (moving) {
+      var gaitDiv = e.gait === "lurch" || e.gait === "cane" ? 1.5 :
+                    e.gait === "shuffle" ? 1.3 : 1;
+      var wf = Math.floor(fs / gaitDiv) % 4;
+      var swing = { walk: 1, lurch: 0.9, crawl: 1.15, shuffle: 0.42,
+                    cane: 0.55, ceiling: 0.5, float: 0.25 }[e.gait];
+      if (swing === undefined) swing = 0.8;
+      pose.legSwing = WALK_LEG[wf] * swing;
+      pose.bob = WALK_BOB[wf] * (e.gait === "lurch" ? 1.6 : 1);
+      pose.skirtSway = WALK_LEG[wf] * 2.2;
+      pose.hairSway = -WALK_LEG[wf] * 3;
+      pose.lean = ph.t === "leave" ? -1.2 : 1.7;
+      var armSwing = { walk: 17, lurch: 12, shuffle: 8, cane: 6,
+                       ceiling: 10, float: 6 }[e.gait] || 13;
+      pose.armL = 13 - WALK_LEG[wf] * armSwing;
+      pose.armR = 13 + WALK_LEG[wf] * armSwing;
+      pose.bendL = 7 + Math.max(0, WALK_LEG[wf]) * 13;
+      pose.bendR = 7 + Math.max(0, -WALK_LEG[wf]) * 13;
+      if (e.gait === "cane") { pose.armR = 24; pose.bendR = 16; }
+      if (e.gait === "float" || e.gait === "eye") {
+        pose.bob = FLOAT_BOB[fs % 8] * 1.6;
+        pose.armL = 24 + SWAY8[fs % 8] * 4;
+        pose.armR = 24 - SWAY8[fs % 8] * 4;
+        pose.legSwing = 0.12;
+      }
+      if (e.gait === "ceiling") {
+        pose.armL = 138 + WALK_LEG[wf] * 14;
+        pose.armR = 138 - WALK_LEG[wf] * 14;
+        pose.bendL = 12; pose.bendR = 12;
+      }
+    }
+    switch (ph.t) {
+      case "listen":
+        pose.armL = 21 + breathe * 3; pose.armR = 21 - breathe * 3;
+        pose.bendL = 16; pose.bendR = 16;
+        pose.headDY = 1.6;
+        if (e.gait === "ceiling") { pose.armL = 128; pose.armR = 128; }
+        break;
+      case "knock": {
+        var since = gameTime - lastKnockAt;
+        var strike = since < 0.1;
+        var both = e.twin || e.id === "houtai";
+        var rightArm = both ? (knockCount % 2 === 0) : true;
+        pose.headDY = 1.2; pose.headTilt *= 0.6;
+        if (e.gait === "cane") {
+          pose.armR = strike ? 34 : 58; pose.bendR = strike ? 4 : 26;
+        } else if (rightArm) {
+          pose.armR = strike ? 56 : 124;
+          pose.bendR = strike ? -14 : 34;
+          pose.armL = 18; pose.bendL = 12;
+          if (both) { pose.armL = 96; pose.bendL = 30; }
+        } else {
+          pose.armL = strike ? 56 : 124;
+          pose.bendL = strike ? -14 : 34;
+          pose.armR = 96; pose.bendR = 30;
+        }
+        pose.bob = strike ? 2 : -1;
+        break;
+      }
+      case "scratch": {
+        var par = fs % 2;
+        pose.armL = par ? 78 : 36;
+        pose.armR = par ? 36 : 78;
+        pose.bendL = par ? -8 : 26;
+        pose.bendR = par ? 26 : -8;
+        pose.headDY = 3; pose.mouthOpen = 0.55;
+        pose.bob = par ? 1 : 2;
+        break;
+      }
+      case "peer":
+        pose.armL = 54; pose.armR = 54;
+        pose.bendL = 24; pose.bendR = 24;
+        pose.headDX = SWAY8[fs % 8] * 1.5;
+        pose.headDY = 2.4;
+        pose.mouthOpen = 0.85;
+        break;
+      case "pry":
+        pose.armR = 44 + (fs % 3 - 1) * 7;
+        pose.bendR = 34;
+        pose.armL = 17; pose.bendL = 12;
+        pose.headTilt = 0.55; pose.headDX = 2.4; pose.headDY = 1.6;
+        break;
+      case "sniff":
+        if (sniffActive) {
+          pose.headDY = e.gait === "crawl" ? 4.6 : 5.2;
+          pose.headDX = 3.4; pose.mouthOpen = 0.75;
+          pose.armL = 26; pose.armR = 26;
+        } else {
+          pose.headDY = -1.4; pose.mouthOpen = 0.15;
+        }
+        break;
+      case "blink":
+        pose.eyeOpen = eyeOpen;
+        pose.pupilX = SWAY8[fs % 8] * 0.16;
+        pose.pupilY = 0.24;
+        pose.mouthOpen = Math.min(1, 0.35 + danger / 130);
+        pose.bob = FLOAT_BOB[fs % 8] * 1.5;
+        break;
+      case "steps": case "blackout":
+        pose.bob = squashPulse > 0.4 ? 2.4 : 0;
+        pose.armL = 17; pose.armR = 17;
+        break;
+      case "slam":
+        pose.armL = 72; pose.armR = 72;
+        pose.bendL = 10; pose.bendR = 10;
+        pose.mouthOpen = 1; pose.eyeWide = true;
+        pose.bob = 2;
+        break;
+    }
+    if (e.gait === "eye" && ph.t !== "blink") {
+      pose.eyeOpen = eyeOpen;
+      pose.pupilX = SWAY8[fs % 8] * 0.55;
+      pose.pupilY = FLOAT_BOB[fs % 8] * 0.22;
+      pose.bob = FLOAT_BOB[fs % 8] * 1.6;
+      pose.mouthOpen = close ? 0.6 : 0.25;
+    }
+    if (e.gait === "face") {
+      pose.headDX = SWAY8[fs % 8] * 1.9;
+      pose.bob = FLOAT_BOB[fs % 8] * 1.2;
+      pose.mouthOpen = ph.t === "peer" ? 0.55 + (fs % 2) * 0.4 : 0.22;
+      pose.eyeWide = ph.t === "peer";
+    }
+    if (e.gait === "float" && !moving) {
+      pose.bob = FLOAT_BOB[fs % 8] * 1.7;
+      pose.skirtSway = SWAY8[fs % 8] * 1.7;
+      pose.hairSway = SWAY8[(fs + 2) % 8] * 2;
+    }
+    if (e.gait === "crawl" && !moving) {
+      pose.bob = breathe * 1.4;
+      pose.headDX = SWAY8[fs % 8] * 0.8;
+    }
+    return pose;
+  }
+
+  var spriteCache = {};
+  var spriteCacheSize = 0;
+  function getSprite(id, pose) {
+    // quantize to a coarse grid so frames repeat and the cache hits
+    var q = {};
+    for (var pk in pose) {
+      var v = pose[pk];
+      q[pk] = typeof v === "number" ? Math.round(v * 10) / 10 : v;
+    }
+    pose = q;
+    var key = id + "|" + JSON.stringify(pose);
+    var spr = spriteCache[key];
+    if (!spr) {
+      if (spriteCacheSize > 420) { spriteCache = {}; spriteCacheSize = 0; }
+      spr = buildSprite(VIS[id], pose);
+      spriteCache[key] = spr;
+      spriteCacheSize++;
+    }
+    return spr;
+  }
+
+  /* ---------------- Pixel particles (dust / drips) ---------------- */
+  var particles = [];
+  function spawnDust(n, power) {
+    for (var i = 0; i < n; i++) {
+      particles.push({
+        x: 0.2 + Math.random() * 0.6, y: Math.random() * 0.5,
+        vx: (Math.random() - 0.5) * 0.09 * power,
+        vy: 0.05 + Math.random() * 0.13 * power,
+        s: Math.random() > 0.6 ? 2 : 1,
+        life: 1, decay: 0.4 + Math.random() * 0.55,
+        col: [196, 182, 150]
+      });
+    }
+  }
+  function spawnDrip(xFrac) {
+    particles.push({
+      x: xFrac + (Math.random() - 0.5) * 0.16, y: 0.35 + Math.random() * 0.3,
+      vx: 0, vy: 0.42 + Math.random() * 0.3,
+      s: 1, life: 1, decay: 0.95, col: [150, 190, 205]
+    });
+  }
+  function drawParticles(b, dt) {
+    particles = particles.filter(function (p) { return p.life > 0 && p.y < 1.02; });
+    particles.forEach(function (p) {
+      p.life -= p.decay * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vy += 0.07 * dt;
+      var a = Math.round(Math.max(0, p.life) * 150);
+      rect(b, Math.round(p.x * b.w), Math.round(p.y * b.h), p.s, p.s,
+           [p.col[0], p.col[1], p.col[2], a]);
+    });
+  }
+
+  /* ---------------- Scene rendering ---------------- */
+  var roomCache = null, roomCacheKey = "";
+  function fitCanvas() {
+    var w = scene.clientWidth, h = scene.clientHeight;
+    var pw = Math.max(118, Math.min(192, Math.round(w / 3)));
+    var ph = Math.max(128, Math.min(224, Math.round(h / 3)));
+    if (gameCanvas.width !== pw || gameCanvas.height !== ph) {
+      gameCanvas.width = pw; gameCanvas.height = ph;
+    }
+    return { w: pw, h: ph };
+  }
+  function getRoom(W, H) {
+    var key = W + "x" + H;
+    if (!roomCache || roomCacheKey !== key) {
+      roomCache = makeBuf(W, H);
+      drawRoom(roomCache);
+      roomCacheKey = key;
+    }
+    return roomCache;
+  }
+  var BODY_SCALE = { beast: 0.76, me: 0.88, kao: 0.92, doll: 0.85, chi: 0.85,
+                     sakasa: 0.85, rouba: 0.9, nameless: 1.07 };
+  function drawEnemy(b, e, pose, xFrac, prox, alpha, scaleMul, flipX, peerK, fs, headCenter) {
+    var W = b.w, H = b.h;
+    var spr = getSprite(e.id, pose);
+    var figH = H * (0.56 + 0.4 * prox) * (BODY_SCALE[e.id] || 1) * scaleMul;
+    var squashY = 1 - squashPulse * 0.1, squashX = 1 + squashPulse * 0.07;
+    var scY = figH / SPR_H * squashY;
+    var scX = figH / SPR_H * squashX;
+    var dw = SPR_W * scX, dh = SPR_H * scY;
+    var dx = Math.round(W * xFrac - dw / 2);
+    var groundY = H * (0.8 + 0.185 * prox);
+    var dy;
+    if (headCenter) {
+      // jumpscare: center the head itself, wherever it sits in the sprite
+      var headPos = { beast: [45, 55], me: [28, 34], kao: [28, 40],
+                      rouba: [40, 25] }[e.id] || [28, 17];
+      dx = Math.round(W * xFrac - headPos[0] * scX);
+      dy = Math.round(H * 0.42 - (e.flip ? SPR_H - headPos[1] : headPos[1]) * scY);
+    } else
+    if (e.flip) {
+      var headTargetY = H * (0.26 + 0.34 * prox);
+      dy = Math.round(headTargetY - dh + (17 / SPR_H) * dh);
+    } else if (e.gait === "eye") {
+      dy = Math.round(H * 0.47 - (34 / SPR_H) * dh);
+    } else if (e.gait === "face") {
+      dy = Math.round(H * 0.48 - (40 / SPR_H) * dh);
+    } else {
+      dy = Math.round(groundY - dh);
+      if (peerK > 0) {
+        var headDy = Math.round(H * 0.42 - (17 / SPR_H) * dh);
+        dy = Math.round(dy + (headDy - dy) * peerK);
+      }
+    }
+    if (!reduceMotion && prox > 0.85 && hash01(fs * 3.7 + (VIS[e.id].seed || 0)) > 0.93) {
+      dx += hash01(fs) > 0.5 ? 2 : -2;
+      dy += hash01(fs + 9) > 0.5 ? 1 : -1;
+    }
+    if (!e.flip && e.gait !== "eye" && e.gait !== "face") {
+      ellipse(b, W * xFrac, groundY - 1, dw * 0.33, 3.2,
+              C("#000000", Math.round(140 * alpha * prox)));
+    }
+    var dim = e.id === "kage" ? 1 : 0.58 + 0.5 * prox;
+    blit(b, spr, dx, dy, [scX, scY], flipX, !!e.flip, alpha,
+         [dim * 0.94, dim * 0.98, dim * 1.09]);
+  }
+
+  function renderScene(ts, fs) {
+    var size = fitCanvas();
+    var W = size.w, H = size.h;
+    var b = makeBuf(W, H);
+    var room = getRoom(W, H);
+    b.d.set(room.d);
+    var mood = { flicker: 0, dawn: 0, danger: 0, lowAir: 0 };
+    var doorOpt = { dx: 0, dy: 0, seamOpen: 0, knobTurn: 0,
+                    scratch: 0, scratchX: scratchX };
+    if (!reduceMotion && doorShake > 0.14) {
+      doorOpt.dx = Math.round((hash01(fs * 1.3) - 0.5) * 2 * doorShake);
+      doorOpt.dy = Math.round((hash01(fs * 2.9) - 0.5) * 1.5 * doorShake);
+    }
+    if (state === "title") {
+      var idx = Math.floor(ts / 4200) % ALL.length;
+      var ae = ALL[idx];
+      var cyc = (ts % 4200) / 4200;
+      var aPh = cyc < 0.55 ? { t: "approach" } : { t: "listen" };
+      var aPose = poseFor(ae, aPh, fs, cyc);
+      var aProx = cyc < 0.55 ? 0.35 + cyc : 0.92;
+      drawEnemy(b, ae, aPose, 0.5 + SWAY8[fs % 8] * 0.006, aProx, 0.96, 1,
+                false, aPh.t === "listen" ? 0.35 : 0, fs);
+      drawDoor(b, doorOpt);
+    } else if (state === "caught" && caughtEnemy) {
+      var t = Math.min(1, (ts - scareStart) / 620);
+      var stepT = Math.floor(t * 5) / 5;
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+        var nx = (x / W - 0.5) * 2, ny = (y / H - 0.42) * 2;
+        var d = Math.sqrt(nx * nx + ny * ny);
+        var red = Math.max(0, 1 - d) * (fs % 2 ? 66 : 34);
+        setPx(b, x, y, [8 + red, 3, 4, 255]);
+      }
+      var sPose = { headTilt: (fs % 2 ? 0.9 : -0.7), headDX: (fs % 2 ? 3 : -3),
+                    mouthOpen: 1, eyeWide: true, claw: true,
+                    armL: 66, armR: 66, bendL: 14, bendR: 14,
+                    eyeOpen: 1, pupilX: 0, pupilY: 0.3, scissorOpen: 0.5 };
+      var jx = reduceMotion ? 0 : Math.round((hash01(fs * 5.1) - 0.5) * 5);
+      drawEnemy(b, caughtEnemy, sPose, 0.5 + jx / W, 1, 1,
+                1.3 + stepT * 1.35, false, 1, fs, true);
+    } else if (state === "cleared") {
+      mood.dawn = Math.min(1, (ts - dawnStart) / 1700);
+      drawDoor(b, doorOpt);
+    } else if (state === "playing") {
+      var e = enemy(), ph = phase();
+      var k = Math.min(phaseTime / ph.d, 1);
+      var pose = poseFor(e, ph, fs, k);
+      var alpha;
+      if (ph.t === "calm" || ph.t === "vanish") alpha = 0;
+      else if (ph.t === "steps" || ph.t === "blackout") alpha = 0.3 + dispProx * 0.7;
+      else alpha = Math.min(1, 0.3 + dispProx * 1.25);
+      var peerK = ph.t === "peer" ? Math.min(1, k / 0.3) : 0;
+      var scaleMul = (1 + peerK * 0.24) * (1 + lungePulse * 0.045);
+      var flipX = false;
+      if (ph.t === "patrol") flipX = Math.cos(k * Math.PI * 3) < 0;
+      if (alpha > 0.01) {
+        if (e.twin) {
+          var off = 0.135;
+          var secondAlpha = ph.t === "fake" ? alpha * (1 - k) : alpha;
+          drawEnemy(b, e, pose, dispX / 100 - off, dispProx, alpha, scaleMul,
+                    false, peerK, fs);
+          var pose2 = {};
+          for (var pk in pose) pose2[pk] = pose[pk];
+          pose2.headTilt = -(pose.headTilt || 0);
+          pose2.legSwing = -(pose.legSwing || 0);
+          drawEnemy(b, e, pose2, dispX / 100 + off, dispProx, secondAlpha,
+                    scaleMul, true, peerK, fs);
+        } else {
+          drawEnemy(b, e, pose, dispX / 100, dispProx, alpha, scaleMul,
+                    flipX, peerK, fs);
+        }
+      }
+      doorOpt.seamOpen = seamOpen;
+      doorOpt.knobTurn = seamOpen * 0.8 +
+        (ph.t === "pry" ? (fs % 3 - 1) * 0.22 : 0);
+      doorOpt.scratch = scratchOpacity;
+      drawParticles(b, 0.11);
+      drawDoor(b, doorOpt);
+      if (ts < blackoutUntil) mood.flicker = 0.96;
+      else if (ts < flickerUntil) mood.flicker = 0.52;
+      mood.danger = danger > 55
+        ? (danger - 55) / 45 * (fs % 2 ? 0.95 : 0.7) : 0;
+      mood.lowAir = (air < 30 && holding) ? 0.8 : 0;
+    }
+    applyMood(b, mood);
+    grainPass(b, fs, 0.011);
+    var img = gameCtx.createImageData(W, H);
+    img.data.set(b.d);
+    gameCtx.putImageData(img, 0, 0);
+  }
+
+  /* ---------------- Core loop ---------------- */
+  function tick(ts) {
+    requestAnimationFrame(tick);
+    if (!lastTs) lastTs = ts;
+    var dt = Math.min((ts - lastTs) / 1000, 0.05);
+    lastTs = ts;
+    var fs = Math.floor(ts / 110);
+    var frameChanged = fs !== lastFrameStep;
+    if (frameChanged) {
+      lastFrameStep = fs;
+      dispX = Math.round(figX * 2) / 2;
+      dispProx = Math.round(proximity * 24) / 24;
+    }
+    doorShake *= Math.exp(-dt * 9);
+    lungePulse *= Math.exp(-dt * 7);
+    squashPulse *= Math.exp(-dt * 9);
+    scratchOpacity = Math.max(0, scratchOpacity - dt * 0.22);
+    if (state !== "playing") {
+      if (frameChanged) renderScene(ts, fs);
+      return;
+    }
+    gameTime += dt;
+    var e = enemy(), ph = phase();
+    phaseTime += dt;
+    var k = Math.min(phaseTime / ph.d, 1);
+    if (phaseTime >= ph.d) {
+      var prevType = ph.t;
+      phaseIdx++; phaseTime = 0;
+      if (phaseIdx >= e.phases.length) {
+        if (round >= lineup.length - 1) {
+          endCleared();
+          if (frameChanged) renderScene(ts, fs);
+          return;
+        }
+        danger = Math.max(0, danger - 25);
+        startRound(round + 1);
+        e = enemy(); ph = phase(); k = 0;
+      } else {
+        ph = phase(); k = 0;
+        onPhaseStart(ph, prevType);
+      }
+    }
+    while (eventIdx < phaseEvents.length && phaseTime >= phaseEvents[eventIdx].at) {
+      var ev = phaseEvents[eventIdx++];
+      if (ev.kind === "knock") doKnock(ev.intensity, ev.style);
+      else if (ev.kind === "scratch") doScratchStroke();
+      else if (ev.kind === "rattle") { rattleSound(); doorShake = Math.max(doorShake, 1.6); }
+    }
+    seamOpen += ((ph.t === "pry" ? k : 0) - seamOpen) * Math.min(1, dt * 5);
+    var pos = positionFor(ph, k, e);
+    proximity = pos[0]; figX = pos[1];
+    sniffActive = false;
+    if (ph.t === "sniff") {
+      sniffActive = (phaseTime % 1.15) >= 0.53;
+      if (sniffActive && !prevSniff) sniffSound();
+      prevSniff = sniffActive;
+    }
+    eyeOpen = 1;
+    if (ph.t === "blink" || e.gait === "eye") {
+      var cyc = phaseTime % 1.15;
+      eyeOpen = cyc < 0.72 ? 1 :
+        cyc < 0.86 ? 1 - (cyc - 0.72) / 0.14 :
+        cyc < 1.0 ? 0 : (cyc - 1.0) / 0.15;
+      eyeOpen = Math.round(eyeOpen * 4) / 4;
+      if (ph.t === "blink" && cyc < prevBlinkCycle) squelchSound();
+      prevBlinkCycle = cyc;
+    }
+    if (ph.t === "steps" || ph.t === "blackout") {
+      var n = ph.t === "steps" ? (e.stepCount || 4) : 4;
+      var step = Math.min(n - 1, Math.floor(k * n));
+      if (step !== lastStep) {
+        lastStep = step;
+        if (step > 0) {
+          squashPulse = 1;
+          if (ph.t === "steps") giggle(e.voice === "giggleLow" ? 0.62 : 1);
+          else { blackoutUntil = ts + 200; droneSound(); }
+        }
+      }
+    }
+    if (gaspLock > 0) gaspLock -= dt;
+    var effectivelyHolding = holding && gaspLock <= 0;
+    if (effectivelyHolding) {
+      air -= 21 * e.drain * dt;
+      if (air <= 0) {
+        air = 0; gaspLock = 1.0; gasps++;
+        gaspSound();
+        scene.classList.remove("shake"); void scene.offsetWidth;
+        if (!reduceMotion) scene.classList.add("shake");
+        setCaption("むせた！", true);
+        if (proximity > 0.5 || sniffActive) danger += 36;
+        if (navigator.vibrate) navigator.vibrate(70);
+      }
+    } else {
+      air = Math.min(100, air + 40 * dt);
+    }
+    var rate = e.rate * hourMult();
+    var thr = e.threshold - round * 0.012;
+    if (ph.t === "sniff") {
+      if (sniffActive && !effectivelyHolding) danger += 64 * rate * dt;
+      else if (!sniffActive && !effectivelyHolding) danger -= 20 * dt;
+      else danger -= 5 * dt;
+    } else if (ph.t === "blink") {
+      if (eyeOpen > 0.55 && !effectivelyHolding) danger += 58 * rate * dt;
+      else if (eyeOpen <= 0.55 && !effectivelyHolding) danger -= 24 * dt;
+      else danger -= 5 * dt;
+    } else if (ph.t === "knock") {
+      if (!effectivelyHolding && gameTime - lastKnockAt > 0.24) danger += 47 * rate * dt;
+      else danger -= 7 * dt;
+    } else if (ph.t === "peer") {
+      if (!effectivelyHolding) danger += 60 * rate * dt;
+      else danger -= 5 * dt;
+    } else if (ph.t === "scratch") {
+      if (!effectivelyHolding) danger += 36 * rate * dt;
+      else danger -= 6 * dt;
+    } else if (ph.t === "pry") {
+      if (!effectivelyHolding) danger += 39 * rate * dt;
+      else danger -= 6 * dt;
+    } else if (!effectivelyHolding && proximity > thr) {
+      danger += ((proximity - thr) / (1 - thr)) * 54 * rate * dt;
+    } else {
+      danger -= (proximity < 0.3 ? 26 : proximity < 0.55 ? 14 : 6) * dt;
+    }
+    danger = Math.max(0, Math.min(100, danger));
+    if (danger > peakDanger) peakDanger = danger;
+    if (danger >= 100) {
+      endCaught();
+      renderScene(ts, fs);
+      return;
+    }
+    if (proximity > 0.55 && Math.random() < dt * 0.55) {
+      flickerUntil = ts + 70 + Math.random() * 110;
+      if (Math.random() < 0.3) whisper();
+    }
+    if (e.id === "suishi" && proximity > 0.25) {
+      dripTimer -= dt;
+      if (dripTimer <= 0) { spawnDrip(figX / 100); dripTimer = 0.16 + Math.random() * 0.3; }
+    }
+    airFill.style.width = air + "%";
+    airFill.classList.toggle("low", air < 30);
+    dangerFill.style.width = danger + "%";
+    holdMain.textContent = gaspLock > 0 ? "むせている…" :
+      effectivelyHolding ? "息を止めている" : "息を止める";
+    var sub, alert = false;
+    if (gaspLock > 0) { sub = "呼吸が止まらない！"; alert = true; }
+    else if (ph.t === "sniff" && sniffActive && !effectivelyHolding) { sub = "嗅いでいる！ 押せ！"; alert = true; }
+    else if (ph.t === "sniff" && !sniffActive) sub = "今なら吸える。次が来る前に止めろ";
+    else if (ph.t === "blink" && eyeOpen > 0.55 && !effectivelyHolding) { sub = "目が開いている！ 押せ！"; alert = true; }
+    else if (ph.t === "blink" && eyeOpen <= 0.55) sub = "瞬きだ。今のうちに吸え";
+    else if (ph.t === "knock" && !effectivelyHolding && gameTime - lastKnockAt > 0.24) { sub = "叩く音の合間に聞かれている！ 押せ！"; alert = true; }
+    else if (ph.t === "knock") sub = "叩いている間だけ、呼吸が紛れる";
+    else if (ph.t === "peer" && !effectivelyHolding) { sub = "覗かれている！ 押せ！"; alert = true; }
+    else if (ph.t === "scratch" && !effectivelyHolding) { sub = "引っ掻いている！ 押せ！"; alert = true; }
+    else if (ph.t === "pry" && !effectivelyHolding) { sub = "開けようとしている！ 押せ！"; alert = true; }
+    else if (ph.t === "vanish") sub = "今のうちに吸え。次が来る";
+    else if (ph.t === "listen" && !effectivelyHolding) { sub = "聞かれている！ 押せ！"; alert = true; }
+    else if (ph.t === "patrol" && proximity < 0.45 && !effectivelyHolding) sub = "遠ざかった。今のうちに吸え";
+    else if (ph.t === "patrol" && proximity > 0.85 && !effectivelyHolding) { sub = "目の前を通る！ 押せ！"; alert = true; }
+    else if (effectivelyHolding && air < 30) { sub = "息が、もたない……"; alert = true; }
+    else sub = "押している間だけ息を止める ／ 離すと呼吸する";
+    if (holdSub.textContent !== sub) holdSub.textContent = sub;
+    holdSub.classList.toggle("alert", alert);
+    if (breathGain) {
+      var target = effectivelyHolding ? 0 : 0.055 + (air < 40 ? 0.05 : 0);
+      breathGain.gain.setTargetAtTime(target, AC.currentTime, 0.08);
+    }
+    heartTimer -= dt;
+    var heartRate = 0.6 + proximity * 1.0 + danger / 120;
+    if (heartTimer <= 0 && proximity > 0.2) {
+      heartbeat(Math.min(1, proximity * 0.72 + danger / 150));
+      heartTimer = 1 / heartRate;
+    }
+    if (isMoving(ph.t)) {
+      stepTimer -= dt;
+      if (stepTimer <= 0) {
+        stepSound(e, proximity);
+        stepTimer = (e.gait === "cane" ? 0.72 : e.gait === "crawl" ? 0.5 : 0.6) -
+          proximity * 0.16;
+      }
+    }
+    if (["listen","peer","knock","blink"].indexOf(ph.t) >= 0) {
+      voiceTimer -= dt;
+      if (voiceTimer <= 0) {
+        voiceSound(e);
+        voiceTimer = 1.8 + Math.random() * 1.6;
+      }
+    }
+    if (e.id === "kuchisake" && (ph.t === "listen" || ph.t === "peer")) {
+      if (Math.random() < dt * 0.5) scissorsSound();
+    }
+    creakTimer -= dt;
+    if (creakTimer <= 0) { creak(); creakTimer = 4 + Math.random() * 6; }
+    if (frameChanged) renderScene(ts, fs);
+  }
+
+  /* ---------------- Input: the one button ---------------- */
+  function press(ev) {
+    if (ev) ev.preventDefault();
+    if (state !== "playing") return;
+    holding = true;
+    holdBtn.classList.add("held");
+  }
+  function release() {
+    holding = false;
+    holdBtn.classList.remove("held");
+  }
+  holdBtn.addEventListener("pointerdown", press);
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  holdBtn.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+  window.addEventListener("keydown", function (ev) {
+    if (ev.code === "Space" && !ev.repeat) {
+      if (state === "playing") press(ev);
+      else if (!titleOverlay.hidden) { ev.preventDefault(); startGame(); }
+      else if (!resultOverlay.hidden) { ev.preventDefault(); startGame(); }
+    }
+  });
+  window.addEventListener("keyup", function (ev) {
+    if (ev.code === "Space") release();
+  });
+  window.addEventListener("blur", release);
+  $("startBtn").addEventListener("click", startGame);
+  $("retryBtn").addEventListener("click", startGame);
+  updateRoster();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
