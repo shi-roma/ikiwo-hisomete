@@ -44,9 +44,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    min-height: clamp(34px, 7dvh, 40px);
+    /* fixed height: enemy name length must never move the scene */
+    height: clamp(34px, 7dvh, 40px);
+    flex: none;
   }
-  .clock { font-size: 15px; letter-spacing: .12em; color: #a9a498; white-space: nowrap; }
+  .clock {
+    font-size: 15px; letter-spacing: .12em; color: #a9a498; white-space: nowrap;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+  }
   .clock b { color: #e8e4d8; font-size: 21px; font-weight: 400; }
   .clock .who { color: #d8a294; }
   .mute {
@@ -61,6 +66,7 @@
     padding: 6px 14px;
   }
   .mute:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+  .hud .mute { height: 100%; min-height: 0; }
 
   /* ---------- Scene: one low-res pixel canvas, scaled up chunky ---------- */
   .scene {
@@ -91,9 +97,17 @@
     position: absolute;
     left: 50%; bottom: 12px;
     transform: translateX(-50%);
-    width: max-content; max-width: calc(100% - 24px);
+    /* fixed box: always exactly two lines tall and the same width,
+       so 1-line and 2-line captions occupy identical space */
+    width: min(calc(100% - 24px), 440px);
+    height: calc(3em + 7px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    font-size: 16px;
+    text-wrap: balance;
+    font-size: min(16px, 4.8vw);
+    line-height: 1.5;
     letter-spacing: .08em;
     color: #e3ddca;
     background: rgba(4,5,8,.62);
@@ -105,8 +119,8 @@
   .caption.warn { color: #f0b9a4; }
 
   /* ---------- Meters: segmented blocks ---------- */
-  .meters { display: grid; gap: clamp(5px, 1.4dvh, 8px); }
-  .meter { display: flex; align-items: center; gap: 10px; font-size: 14px; letter-spacing: .18em; color: #8f8b7f; }
+  .meters { display: grid; gap: clamp(5px, 1.4dvh, 8px); flex: none; }
+  .meter { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 1.3; letter-spacing: .18em; color: #8f8b7f; }
   .meter .label { width: 68px; flex: none; }
   .bar {
     flex: 1; height: clamp(10px, 2.2dvh, 14px);
@@ -132,6 +146,7 @@
   /* ---------- The one button ---------- */
   .hold {
     position: relative;
+    flex: none;
     width: 100%;
     min-height: clamp(68px, 15dvh, 92px);
     border-radius: 0;
@@ -144,8 +159,21 @@
     box-shadow: 0 7px 0 #000, inset 0 0 0 2px #0a0d14;
     padding: clamp(8px, 2dvh, 13px) 18px;
   }
-  .hold .main { display: block; font-size: clamp(20px, 4.5dvh, 24px); white-space: nowrap; letter-spacing: .34em; text-indent: .34em; }
-  .hold .sub { display: block; margin-top: clamp(3px, 1.2dvh, 7px); font-size: clamp(12.5px, 2.6dvh, 14px); letter-spacing: .06em; color: #97927f; min-height: clamp(16px, 3.4dvh, 19px); }
+  .hold .main { display: block; font-size: clamp(20px, 4.5dvh, 24px); line-height: 1.3; white-space: nowrap; letter-spacing: .34em; text-indent: .34em; }
+  /* fixed two-line height: the sub text wrapping to 1 or 2 lines must
+     never change the button height (that resized the scene canvas) */
+  .hold .sub {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    text-wrap: balance;
+    margin-top: clamp(3px, 1.2dvh, 7px);
+    font-size: clamp(12.5px, 2.6dvh, 14px); line-height: 1.4;
+    letter-spacing: .06em; color: #97927f;
+    height: calc(2.8em);
+  }
+  /* wide enough that every sub text fits on one line: reserve just one */
+  @media (min-width: 440px) {
+    .hold .sub { height: calc(1.4em); }
+  }
   .hold .sub.alert { color: #f0a08e; }
   .hold.held {
     transform: translateY(5px);
