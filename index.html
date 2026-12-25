@@ -232,6 +232,18 @@
     cursor: pointer;
   }
   .start:active { transform: translateY(4px); box-shadow: 0 2px 0 #000; }
+  .ghost {
+    width: 100%; min-height: 50px; flex: none; margin-top: 10px;
+    border-radius: 0;
+    border: 3px solid #3a4152;
+    background: #10131c;
+    box-shadow: 0 5px 0 #000;
+    color: #c9c4b4;
+    font: inherit; font-size: 16px; letter-spacing: .28em; text-indent: .28em;
+    cursor: pointer;
+  }
+  .ghost:active { transform: translateY(3px); box-shadow: 0 2px 0 #000; }
+  .panel .mute { margin-top: 12px; flex: none; }
   .note { margin-top: 12px; font-size: 12.5px; color: #6f6b5e; letter-spacing: .06em; line-height: 1.7; }
   .grade {
     font-size: 68px; line-height: 1; margin: 8px 0 2px; color: #e8d9b0;
@@ -248,7 +260,7 @@
 <div class="wrap">
   <div class="hud">
     <div class="clock">深夜 <b id="clock">1:00</b>　<span class="who" id="whoLabel"></span></div>
-    <button class="mute" id="muteBtn" type="button" aria-label="音のオン・オフ">音 ON</button>
+    <button class="mute" id="muteBtn" type="button" aria-label="音のオン・オフ" aria-pressed="false">音 ON</button>
   </div>
 
   <div class="scene" id="scene" aria-label="クローゼットの隙間から見える部屋">
@@ -283,6 +295,7 @@
     <div class="rosterTitle" id="rosterTitle">今夜、来るかもしれないもの</div>
     <ul class="roster" id="roster"></ul>
     <button class="start" id="startBtn" type="button">隠れる</button>
+    <button class="mute" id="titleMuteBtn" type="button" aria-label="音のオン・オフ" aria-pressed="false">音 ON</button>
     <div class="note">音あり推奨（イヤホンだとより怖い）<br>PCはスペースキー長押しでも遊べます</div>
   </div>
 </div>
@@ -296,6 +309,8 @@
     <p id="resultText"></p>
     <div class="stats" id="resultStats"></div>
     <button class="start" id="retryBtn" type="button">もう一度隠れる</button>
+    <button class="ghost" id="backTitleBtn" type="button">タイトルへ戻る</button>
+    <button class="mute" id="resultMuteBtn" type="button" aria-label="音のオン・オフ" aria-pressed="false">音 ON</button>
   </div>
 </div>
 
@@ -500,11 +515,21 @@
       case "mummy": noiseBurst(0.5, "bandpass", 520, 0.035, 320, 0, 2); break;
     }
   }
-  muteBtn.addEventListener("click", function () {
-    muted = !muted;
-    muteBtn.textContent = muted ? "音 OFF" : "音 ON";
-    if (master) master.gain.value = muted ? 0 : 0.9;
-  });
+  /* mute toggles live in the HUD and in both overlays; keep them in sync */
+  var muteBtns = document.querySelectorAll(".mute");
+  function syncMuteBtns() {
+    for (var i = 0; i < muteBtns.length; i++) {
+      muteBtns[i].textContent = muted ? "音 OFF" : "音 ON";
+      muteBtns[i].setAttribute("aria-pressed", muted ? "true" : "false");
+    }
+  }
+  for (var mb = 0; mb < muteBtns.length; mb++) {
+    muteBtns[mb].addEventListener("click", function () {
+      muted = !muted;
+      syncMuteBtns();
+      if (master) master.gain.value = muted ? 0 : 0.9;
+    });
+  }
 
 
 
@@ -1962,7 +1987,24 @@ function grainPass(b, seed, amount) {
   var holding = false, gaspLock = 0;
   var proximity = 0, figX = -30, sniffActive = false, prevSniff = false;
   var lastStep = -1, eyeOpen = 1, prevBlinkCycle = 0;
-  var seen = {};
+  /* encountered-enemy collection persists across reloads (best effort:
+     storage may be unavailable in some embedded contexts) */
+  var SEEN_KEY = "ikiwo-hisomete-seen-v1";
+  function loadSeen() {
+    var out = {};
+    try {
+      var ids = JSON.parse(localStorage.getItem(SEEN_KEY) || "[]");
+      if (ids && ids.length) {
+        ALL.forEach(function (e) { if (ids.indexOf(e.id) >= 0) out[e.id] = true; });
+      }
+    } catch (err) { /* storage unavailable: play without persistence */ }
+    return out;
+  }
+  function saveSeen() {
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(Object.keys(seen))); }
+    catch (err) { /* ignore */ }
+  }
+  var seen = loadSeen();
   var lastTs = 0, heartTimer = 0, stepTimer = 0, creakTimer = 5,
       voiceTimer = 2, flickerUntil = 0, blackoutUntil = 0, dripTimer = 0.4;
   var doorShake = 0, scratchOpacity = 0, scratchX = 0.4, seamOpen = 0;
@@ -1975,6 +2017,19 @@ function grainPass(b, seed, amount) {
   function phase() { return enemy().phases[phaseIdx]; }
   function hourMult() { return [0.92, 1.0, 1.08, 1.16, 1.24][round] || 1; }
   function seenCount() { return Object.keys(seen).length; }
+  /* one round = one in-game hour; minutes track phase progress */
+  function updateClock() {
+    var e = enemy();
+    if (!e) return;
+    var total = 0, elapsed = phaseTime;
+    for (var i = 0; i < e.phases.length; i++) {
+      total += e.phases[i].d;
+      if (i < phaseIdx) elapsed += e.phases[i].d;
+    }
+    var mins = total > 0 ? Math.min(59, Math.floor(elapsed / total * 60)) : 0;
+    var txt = (1 + round) + ":" + (mins < 10 ? "0" : "") + mins;
+    if (clockEl.textContent !== txt) clockEl.textContent = txt;
+  }
   function setCaption(text, warn) {
     caption.textContent = text;
     caption.className = "caption" + (warn ? " warn" : "");
@@ -2127,7 +2182,7 @@ function grainPass(b, seed, amount) {
     seamOpen = 0; scratchOpacity = 0;
     clockEl.textContent = (1 + r) + ":00";
     whoLabel.textContent = "— " + enemy().name + (enemy().boss ? "（ラスボス）" : "");
-    seen[enemy().id] = true;
+    if (!seen[enemy().id]) { seen[enemy().id] = true; saveSeen(); }
     onPhaseStart(phase(), null);
   }
   function startGame() {
@@ -2147,6 +2202,24 @@ function grainPass(b, seed, amount) {
     resultOverlay.hidden = true;
     holdBtn.disabled = false;
     startRound(0);
+  }
+  function backToTitle() {
+    state = "title";
+    holding = false; gaspLock = 0;
+    holdBtn.classList.remove("held");
+    if (breathGain) breathGain.gain.value = 0;
+    clockEl.textContent = "1:00";
+    whoLabel.textContent = "";
+    setCaption("", false);
+    airFill.style.width = "100%";
+    airFill.classList.remove("low");
+    dangerFill.style.width = "0%";
+    holdMain.textContent = "息を止める";
+    holdSub.textContent = "押している間だけ息を止める ／ 離すと呼吸する";
+    holdSub.classList.remove("alert");
+    resultOverlay.hidden = true;
+    titleOverlay.hidden = false;
+    updateRoster();
   }
   function lineupNames(upto) {
     return lineup.slice(0, upto + 1).map(function (e) { return e.name; }).join("、");
@@ -2666,6 +2739,7 @@ function grainPass(b, seed, amount) {
         onPhaseStart(ph, prevType);
       }
     }
+    updateClock();
     while (eventIdx < phaseEvents.length && phaseTime >= phaseEvents[eventIdx].at) {
       var ev = phaseEvents[eventIdx++];
       if (ev.kind === "knock") doKnock(ev.intensity, ev.style);
@@ -2846,6 +2920,7 @@ function grainPass(b, seed, amount) {
   window.addEventListener("blur", release);
   $("startBtn").addEventListener("click", startGame);
   $("retryBtn").addEventListener("click", startGame);
+  $("backTitleBtn").addEventListener("click", backToTitle);
   updateRoster();
   requestAnimationFrame(tick);
 })();
