@@ -196,31 +196,6 @@
   .rules li:last-child { border-bottom: none; }
   .rules li::before { content: "▶"; position: absolute; left: 0; color: #c23b2e; font-size: 11px; top: 8px; }
   .rules b { color: #ece8db; font-weight: 400; }
-  .rosterTitle {
-    font-size: 14px; letter-spacing: .26em; text-indent: .26em;
-    color: #c8a284; margin: 4px 0 8px;
-  }
-  .roster {
-    text-align: left; margin: 0 auto 14px; max-width: 410px; width: 100%;
-    padding: 0 4px 0 0; list-style: none;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px;
-    overflow-y: auto; min-height: 0; flex: 0 1 auto;
-    scrollbar-width: thin; scrollbar-color: #33383a transparent;
-  }
-  .roster li {
-    display: flex; gap: 8px; align-items: center;
-    font-size: 12.5px; line-height: 1.45; color: #9d9887; padding: 3px 0;
-  }
-  .roster canvas {
-    width: 30px; height: 47px; flex: none;
-    image-rendering: pixelated;
-    background: #0b0e16;
-    border: 2px solid #232936;
-  }
-  .roster .nm { display: block; color: #e0d2ba; letter-spacing: .04em; font-size: 13.5px; }
-  .roster li.boss { grid-column: 1 / -1; border-top: 2px dotted #3a2a24; margin-top: 4px; padding-top: 7px; }
-  .roster li.boss .nm { color: #f0a08e; }
-  .roster li.seen .nm::after { content: "　遭遇済"; color: #7d7969; font-size: 11px; }
   .start {
     width: 100%; min-height: 58px; flex: none;
     border-radius: 0;
@@ -289,11 +264,8 @@
       <li>ボタンを<b>押している間、息を止める</b>。離すと呼吸する。</li>
       <li>近いときに呼吸すると<b>気づかれる</b>。息は長く続かない。</li>
       <li>扉を<b>叩く・引っ掻く・覗く</b>やつもいる。音の合間が危ない。</li>
-      <li>1〜4時は<b>全14種からランダム</b>。5時はラスボス。</li>
       <li><b>夜明け（朝6時）</b>まで、やり過ごせ。</li>
     </ul>
-    <div class="rosterTitle" id="rosterTitle">今夜、来るかもしれないもの</div>
-    <ul class="roster" id="roster"></ul>
     <button class="start" id="startBtn" type="button">隠れる</button>
     <button class="mute" id="titleMuteBtn" type="button" aria-label="音のオン・オフ" aria-pressed="false">音 ON</button>
     <div class="note">音あり推奨（イヤホンだとより怖い）<br>PCはスペースキー長押しでも遊べます</div>
@@ -2035,47 +2007,6 @@ function grainPass(b, seed, amount) {
     caption.className = "caption" + (warn ? " warn" : "");
   }
 
-  /* roster with dot-sprite previews; unseen ones stay in shadow */
-  var rosterCanvases = {};
-  function drawRosterSprite(e) {
-    var cv = rosterCanvases[e.id];
-    if (!cv) return;
-    var spr = buildSprite(VIS[e.id], { headTilt: 0.5, mouthOpen: 0.35 });
-    var buf = makeBuf(SPR_W, SPR_H);
-    var dim = seen[e.id] ? 1 : 0.3;
-    blit(buf, spr, 0, 0, 1, false, !!e.flip, 1, [dim, dim, dim * 1.12]);
-    var ctx = cv.getContext("2d");
-    var img = ctx.createImageData(SPR_W, SPR_H);
-    img.data.set(buf.d);
-    ctx.putImageData(img, 0, 0);
-  }
-  function updateRoster() {
-    var ul = $("roster");
-    ul.innerHTML = "";
-    ALL.forEach(function (e) {
-      var li = document.createElement("li");
-      if (e.boss) li.className = "boss";
-      if (seen[e.id]) li.className += " seen";
-      var cv = document.createElement("canvas");
-      cv.width = SPR_W; cv.height = SPR_H;
-      cv.setAttribute("aria-hidden", "true");
-      rosterCanvases[e.id] = cv;
-      li.appendChild(cv);
-      var tx = document.createElement("span");
-      var nm = document.createElement("span");
-      nm.className = "nm";
-      nm.textContent = (e.boss ? "5時　" : "") + e.name;
-      tx.appendChild(nm);
-      tx.appendChild(document.createTextNode(e.trait));
-      li.appendChild(tx);
-      ul.appendChild(li);
-      drawRosterSprite(e);
-    });
-    $("rosterTitle").textContent = seenCount() > 0
-      ? "遭遇済み " + seenCount() + " / " + ALL.length + "種"
-      : "今夜、来るかもしれないもの（全" + ALL.length + "種）";
-  }
-
   var KNOCK_PATTERNS = [
     [0.2, 0.6, 1.0, 1.75, 2.12],
     [0.2, 0.46, 0.72, 0.98, 1.85, 2.28],
@@ -2219,7 +2150,6 @@ function grainPass(b, seed, amount) {
     holdSub.classList.remove("alert");
     resultOverlay.hidden = true;
     titleOverlay.hidden = false;
-    updateRoster();
   }
   function lineupNames(upto) {
     return lineup.slice(0, upto + 1).map(function (e) { return e.name; }).join("、");
@@ -2246,7 +2176,6 @@ function grainPass(b, seed, amount) {
         "今夜出会ったもの　" + lineupNames(r) + "<br>" +
         "遭遇済み　" + seenCount() + " / " + ALL.length + "種";
       resultOverlay.hidden = false;
-      updateRoster();
     }, 1550);
   }
   function endCleared() {
@@ -2274,7 +2203,6 @@ function grainPass(b, seed, amount) {
         "今夜出会ったもの　" + lineupNames(4) + "<br>" +
         "遭遇済み　" + seenCount() + " / " + ALL.length + "種";
       resultOverlay.hidden = false;
-      updateRoster();
     }, 1850);
   }
 
@@ -2921,7 +2849,6 @@ function grainPass(b, seed, amount) {
   $("startBtn").addEventListener("click", startGame);
   $("retryBtn").addEventListener("click", startGame);
   $("backTitleBtn").addEventListener("click", backToTitle);
-  updateRoster();
   requestAnimationFrame(tick);
 })();
 </script>
