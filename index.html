@@ -721,14 +721,14 @@
       leave: "漂う気配が、遠ざかっていく。",
       caught: "扉が開いた。瞳が、すべてを見ていた。",
       phases: [
-        { t: "calm", d: 2.6 }, { t: "approach", d: 2.6 }, { t: "blink", d: 4.6 },
-        { t: "peer", d: 2.2 }, { t: "blink", d: 3.45 }, { t: "leave", d: 2.0 }
+        { t: "calm", d: 2.6 }, { t: "approach", d: 2.6 }, { t: "blink", d: 4.8 },
+        { t: "peer", d: 2.2 }, { t: "blink", d: 3.2 }, { t: "leave", d: 2.0 }
       ] })
   ];
   var BOSS = E({ id: "nameless", name: "名もなきもの", gait: "lurch",
     voice: "whisper", boss: true,
     trait: "すべてを兼ね備えた、最後のもの",
-    threshold: 0.44, rate: 1.18, drain: 1.08, tilt: -1.4, sting: 880,
+    threshold: 0.44, rate: 1.08, drain: 1.0, tilt: -1.4, sting: 880,
     calm: "何かが、来る。名前は、ない。", approach: "関節の鳴る音。止まっては、近づく。",
     listen: "目が、隙間を覗いている。", fake: "去っていく……？",
     back: "戻ってきた。最初から、いたのかもしれない。",
@@ -736,13 +736,14 @@
     knock: "叩いている。知っている、というように。",
     scratch: "長い指が、扉を引っ掻いている。",
     peer: "顔が、隙間に張り付いている。",
+    vanish: "消えた……？",
     leave: "気配が、薄れていく……本当に？",
     caught: "扉が開いた。それは、ずっと知っていた。",
     phases: [
       { t: "calm", d: 2.6 }, { t: "burst", d: 2.0 }, { t: "sniff", d: 3.45 },
-      { t: "knock", d: 2.7, style: "hard" }, { t: "fake", d: 1.3 },
-      { t: "scratch", d: 2.0 }, { t: "peer", d: 2.3 }, { t: "listen", d: 2.6 },
-      { t: "leave", d: 2.8 }
+      { t: "knock", d: 2.7, style: "hard" }, { t: "fake", d: 1.6 },
+      { t: "scratch", d: 2.0 }, { t: "peer", d: 2.3 }, { t: "vanish", d: 1.2 },
+      { t: "listen", d: 2.6 }, { t: "leave", d: 2.8 }
     ] });
   var ALL = POOL.concat([BOSS]);
 
@@ -2722,10 +2723,11 @@ function grainPass(b, seed, amount) {
     }
     eyeOpen = 1;
     if (ph.t === "blink" || e.gait === "eye") {
-      var cyc = phaseTime % 1.15;
-      eyeOpen = cyc < 0.72 ? 1 :
-        cyc < 0.86 ? 1 - (cyc - 0.72) / 0.14 :
-        cyc < 1.0 ? 0 : (cyc - 1.0) / 0.15;
+      /* 1.6s blink cycle; eyeOpen <= 0.55 (safe to breathe) for ~0.59s of it */
+      var cyc = phaseTime % 1.6;
+      eyeOpen = cyc < 0.85 ? 1 :
+        cyc < 1.03 ? 1 - (cyc - 0.85) / 0.18 :
+        cyc < 1.36 ? 0 : (cyc - 1.36) / 0.24;
       eyeOpen = Math.round(eyeOpen * 4) / 4;
       if (ph.t === "blink" && cyc < prevBlinkCycle) squelchSound();
       prevBlinkCycle = cyc;
@@ -2765,7 +2767,7 @@ function grainPass(b, seed, amount) {
       else if (!sniffActive && !effectivelyHolding) danger -= 20 * dt;
       else danger -= 5 * dt;
     } else if (ph.t === "blink") {
-      if (eyeOpen > 0.55 && !effectivelyHolding) danger += 58 * rate * dt;
+      if (eyeOpen > 0.55 && !effectivelyHolding) danger += 48 * rate * dt;
       else if (eyeOpen <= 0.55 && !effectivelyHolding) danger -= 24 * dt;
       else danger -= 5 * dt;
     } else if (ph.t === "knock") {
